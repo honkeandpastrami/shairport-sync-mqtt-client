@@ -5,6 +5,7 @@ mod engine;
 mod event_store;
 mod model;
 mod mqtt;
+mod republish;
 mod serve;
 mod snapshot;
 mod web;
