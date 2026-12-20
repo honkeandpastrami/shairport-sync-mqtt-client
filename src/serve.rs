@@ -3,6 +3,7 @@
 //! MQTT link events and a 1 s tick go into one channel consumed by the
 //! engine task, the sole owner of the player model. After each input the
 //! engine publishes a fresh snapshot and hands new events to the writer.
+//! Snapshots feed the web zones and the MQTT republisher.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -20,6 +21,7 @@ use crate::engine::events::Event;
 use crate::engine::{Engine, Input, Now, Settings};
 use crate::event_store::EventStore;
 use crate::mqtt::{self, Topics};
+use crate::republish::{self, Republisher};
 use crate::snapshot::Snapshot;
 use crate::web::view::Ctx;
 use crate::web::zones::{self, ZoneCache};
@@ -79,21 +81,38 @@ async fn serve(
         "starting"
     );
 
+    let writer = spawn_event_writer(store);
+    let engine = Engine::new(Settings::from(&config), events);
+    let (snapshot_tx, snapshot_rx) = watch::channel(Arc::new(engine.snapshot(now())));
+
     let (input_tx, input_rx) = mpsc::channel(INPUT_CHANNEL_CAPACITY);
     let (client, eventloop) =
         AsyncClient::new(mqtt::options(&config, password), MQTT_REQUEST_CAPACITY);
+    let republisher = tokio::spawn(republish::run(
+        client.clone(),
+        Republisher::new(&config.mqtt.monitor_topic),
+        snapshot_rx.clone(),
+        stopped(stop_rx.clone()),
+    ));
+    // The link disconnects only once the republisher has queued its
+    // farewell, so `unknown` reaches the broker before the DISCONNECT.
+    let link_stop = {
+        let stop_rx = stop_rx.clone();
+        async move {
+            stopped(stop_rx).await;
+            if republisher.await.is_err() {
+                tracing::error!("republisher task failed");
+            }
+        }
+    };
     let link = tokio::spawn(mqtt::run(
         client.clone(),
         eventloop,
         Topics::new(&config.mqtt),
         input_tx.clone(),
-        stopped(stop_rx.clone()),
+        link_stop,
     ));
     let ticker = tokio::spawn(tick(input_tx, stopped(stop_rx.clone())));
-
-    let writer = spawn_event_writer(store);
-    let engine = Engine::new(Settings::from(&config), events);
-    let (snapshot_tx, snapshot_rx) = watch::channel(Arc::new(engine.snapshot(now())));
 
     let ctx = Ctx {
         base: config.web.base_path.clone(),

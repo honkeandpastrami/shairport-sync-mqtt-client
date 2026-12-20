@@ -62,7 +62,7 @@ pub fn options(config: &Config, password: Option<String>) -> MqttOptions {
         .set_max_packet_size(MAX_INCOMING_PACKET, MAX_OUTGOING_PACKET)
         .set_last_will(LastWill::new(
             topics.monitor_state,
-            "unknown",
+            crate::republish::GONE,
             QoS::AtLeastOnce,
             true,
         ));
