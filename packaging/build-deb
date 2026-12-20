@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# build-deb: the service as a Debian package, for one architecture.
+#
+#   packaging/build-deb amd64|armhf
+#
+# Prints the package's path, target/debian/shairport-sync-mqtt-client_VERSION_ARCH.deb.
+# The version is packaging/version's. The binary is static (musl), so one
+# package serves Debian 12 and 13. Needs cargo-zigbuild (with zig) and cargo-deb.
+
+set -euo pipefail
+
+case ${1:-} in
+    amd64) target=x86_64-unknown-linux-musl ;;
+    armhf) target=armv7-unknown-linux-musleabihf ;;
+    *) echo "usage: $0 amd64|armhf" >&2; exit 2 ;;
+esac
+
+cd "$(dirname "$0")/.."
+version=$(packaging/version)
+# The binary reports the same version as the package.
+SHAIRPORT_SYNC_MQTT_CLIENT_VERSION=$version \
+    cargo zigbuild --quiet --locked --release --target "$target"
+cargo deb --no-build --no-strip --target "$target" --deb-version "$version" \
+    --output "target/debian/shairport-sync-mqtt-client_${version}_$1.deb"

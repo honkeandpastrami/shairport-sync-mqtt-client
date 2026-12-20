@@ -1,0 +1,25 @@
+[Unit]
+Description=Shairport Sync MQTT client
+Documentation=https://github.com/honkeandpastrami/shairport-sync-mqtt-client
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/shairport-sync-mqtt-client serve --config /etc/shairport-sync-mqtt-client/config.toml
+DynamicUser=yes
+StateDirectory=shairport-sync-mqtt-client
+# The broker password, if it needs one: put it in a root-only file and add
+#   [Service]
+#   LoadCredential=mqtt-password:/etc/shairport-sync-mqtt-client/mqtt-password
+# with `systemctl edit shairport-sync-mqtt-client`. It isn't set here because
+# systemd refuses to start the unit when that file doesn't exist.
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+MemoryMax=64M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,30 @@
+# cargo-deny: `cargo deny check licenses bans sources` (part of `just check`).
+# The project is BSD-2-Clause, so no copyleft dependencies.
+# No advisories check: RustSec advisories Dependabot can't see would block CI
+# with nothing to fix them. Dependabot updates the dependencies weekly instead.
+
+[graph]
+all-features = true
+
+[licenses]
+# Permissive licenses only. A dependency offered under a choice of licenses
+# passes when one of them is here.
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "MIT",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+# This crate isn't published; its license is the repo's.
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
