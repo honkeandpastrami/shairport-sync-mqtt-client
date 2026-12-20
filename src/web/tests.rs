@@ -172,8 +172,6 @@ async fn assets_and_manifest() {
     let a = app(playing());
     for (name, ty) in [
         ("style.css", "text/css"),
-        ("htmx.min.js", "text/javascript"),
-        ("htmx-ext-sse.min.js", "text/javascript"),
         ("icon.svg", "image/svg+xml"),
         ("apple-touch-icon.png", "image/png"),
         ("icon-192.png", "image/png"),

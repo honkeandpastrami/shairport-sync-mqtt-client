@@ -179,6 +179,17 @@ fn explain(s: &Snapshot, cause: Cause) -> String {
 
 /// The full page: every zone rendered inline, so the first paint is complete
 /// without SSE.
+/// htmx and its SSE extension from jsDelivr, pinned and checked with
+/// Subresource Integrity: (URL, hash).
+const HTMX: (&str, &str) = (
+    "https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js",
+    "sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg",
+);
+const HTMX_SSE: (&str, &str) = (
+    "https://cdn.jsdelivr.net/npm/htmx-ext-sse@2.2.4/dist/sse.min.js",
+    "sha384-A986SAtodyH8eg8x8irJnYUk7i9inVQqYigD6qZ9evobksGNIXfeFvDwLSHcp31N",
+);
+
 pub fn page(ctx: &Ctx, title: &str, zones: &[(Zone, String)]) -> Html {
     let zone = |z: Zone| {
         let html = zones
@@ -205,8 +216,8 @@ pub fn page(ctx: &Ctx, title: &str, zones: &[(Zone, String)]) -> Html {
                 link rel="icon" type="image/svg+xml" href=(ctx.asset("icon.svg"));
                 link rel="apple-touch-icon" href=(ctx.asset("apple-touch-icon.png"));
                 link rel="stylesheet" href=(ctx.asset("style.css"));
-                script src=(ctx.asset("htmx.min.js")) defer {}
-                script src=(ctx.asset("htmx-ext-sse.min.js")) defer {}
+                script src=(HTMX.0) integrity=(HTMX.1) crossorigin="anonymous" defer {}
+                script src=(HTMX_SSE.0) integrity=(HTMX_SSE.1) crossorigin="anonymous" defer {}
             }
             body hx-ext="sse" sse-connect=(format!("{}/sse", ctx.base)) {
                 div.container {

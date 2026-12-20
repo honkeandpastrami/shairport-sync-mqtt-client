@@ -19,11 +19,6 @@ macro_rules! asset {
 pub fn get(name: &str) -> Option<Asset> {
     Some(match name {
         "style.css" => asset!("style.css", "text/css; charset=utf-8"),
-        "htmx.min.js" => asset!("vendor/htmx.min.js", "text/javascript; charset=utf-8"),
-        "htmx-ext-sse.min.js" => asset!(
-            "vendor/htmx-ext-sse.min.js",
-            "text/javascript; charset=utf-8"
-        ),
         "icon.svg" => asset!("icon.svg", "image/svg+xml"),
         "apple-touch-icon.png" => asset!("apple-touch-icon.png", "image/png"),
         "icon-192.png" => asset!("icon-192.png", "image/png"),
