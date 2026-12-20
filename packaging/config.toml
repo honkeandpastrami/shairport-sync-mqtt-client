@@ -1,0 +1,33 @@
+# shairport-sync-mqtt-client configuration.
+# Every key is optional; the values below are the defaults.
+
+[mqtt]
+host = "localhost"
+port = 1883
+client_id = "shairport-sync-mqtt-client"   # keep fixed: the broker queues messages for it
+# username = "shairport-sync-mqtt-client"
+# password_file = "/etc/shairport-sync-mqtt-client/mqtt-password"
+#   Read at startup. Under systemd, prefer the "mqtt-password" credential
+#   (LoadCredential=), which takes precedence over this file.
+topic = "shairport"                         # Shairport Sync's mqtt.topic
+monitor_topic = "shairport-sync-mqtt-client" # where this service republishes its state
+
+[player]
+name = "Shairport Sync"                     # display name
+stats_interval = 2.0                        # Shairport Sync's mqtt.stats_interval; 0 = off
+
+[web]
+listen = "127.0.0.1:8088"
+base_path = "/airplay"                      # URL prefix, e.g. behind a reverse proxy
+
+[history]
+window_secs = 600
+
+[events]
+path = "/var/lib/shairport-sync-mqtt-client/events.jsonl"
+keep = 500                                  # trimmed at startup and when 2x exceeded
+show = 8                                    # how many the page shows
+
+[health]
+min_dac_queue_ms_warn = 20.0
+sync_error_ms_warn = 5.0                    # absolute value of the window average
