@@ -1,7 +1,11 @@
 mod cli;
 mod config;
+mod engine;
+mod event_store;
+mod model;
 mod mqtt;
 mod serve;
+mod snapshot;
 
 use std::process::ExitCode;
 

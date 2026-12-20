@@ -29,6 +29,8 @@ pub enum LinkEvent {
     Publish {
         topic: String,
         payload: bytes::Bytes,
+        /// Set on retained messages delivered on subscribing.
+        retain: bool,
     },
 }
 
@@ -97,11 +99,11 @@ pub fn resolve_password(
 
 /// Drives the event loop until `shutdown` resolves, forwarding link events.
 /// Reconnects with exponential backoff; subscribes on every connection.
-pub async fn run(
+pub async fn run<T: From<LinkEvent>>(
     client: AsyncClient,
     mut eventloop: EventLoop,
     topics: Topics,
-    events: mpsc::Sender<LinkEvent>,
+    events: mpsc::Sender<T>,
     shutdown: impl std::future::Future<Output = ()>,
 ) {
     tokio::pin!(shutdown);
@@ -131,6 +133,7 @@ pub async fn run(
                     LinkEvent::Publish {
                         topic: p.topic,
                         payload: p.payload,
+                        retain: p.retain,
                     },
                 )
                 .await;
@@ -181,8 +184,8 @@ async fn disconnect(client: &AsyncClient, eventloop: &mut EventLoop) {
     }
 }
 
-async fn send(events: &mpsc::Sender<LinkEvent>, event: LinkEvent) {
-    if events.send(event).await.is_err() {
+async fn send<T: From<LinkEvent>>(events: &mpsc::Sender<T>, event: LinkEvent) {
+    if events.send(event.into()).await.is_err() {
         tracing::debug!("link event receiver closed");
     }
 }
