@@ -1,4 +1,5 @@
 mod cli;
+mod client;
 mod config;
 mod engine;
 mod event_store;
@@ -6,6 +7,7 @@ mod model;
 mod mqtt;
 mod serve;
 mod snapshot;
+mod web;
 
 use std::process::ExitCode;
 
@@ -20,14 +22,12 @@ fn main() -> ExitCode {
             init_logging();
             serve::run(&args)
         }
-        Command::Status(_)
-        | Command::Play(_)
-        | Command::Pause(_)
-        | Command::Next(_)
-        | Command::Prev(_)
-        | Command::Stop(_) => Err(anyhow::anyhow!(
-            "this command needs the service's HTTP API, which is not implemented yet"
-        )),
+        Command::Status(a) => client::status(&a.url),
+        Command::Play(a) => client::command(&a.url, "play"),
+        Command::Pause(a) => client::command(&a.url, "pause"),
+        Command::Next(a) => client::command(&a.url, "next"),
+        Command::Prev(a) => client::command(&a.url, "prev"),
+        Command::Stop(a) => client::command(&a.url, "stop"),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

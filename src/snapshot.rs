@@ -2,6 +2,8 @@
 //! built by the engine after every input (spec §6.7). Never carries the
 //! instance id, pid or session ids.
 
+use std::sync::Arc;
+
 use bytes::Bytes;
 use serde::Serialize;
 
@@ -38,6 +40,9 @@ pub struct Snapshot {
     pub last_seen: Option<f64>,
     /// Latest `stats` message, Unix seconds.
     pub last_stats: Option<f64>,
+    /// The current cover, served at `/cover`.
+    #[serde(skip)]
+    pub cover: Option<Arc<Cover>>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]

@@ -8,9 +8,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result};
-use rumqttc::AsyncClient;
+use jiff::tz::TimeZone;
+use rumqttc::{AsyncClient, QoS};
+use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{broadcast, mpsc, watch};
 
 use crate::cli::ServeArgs;
 use crate::config::Config;
@@ -19,10 +21,15 @@ use crate::engine::{Engine, Input, Now, Settings};
 use crate::event_store::EventStore;
 use crate::mqtt::{self, Topics};
 use crate::snapshot::Snapshot;
+use crate::web::view::Ctx;
+use crate::web::zones::{self, ZoneCache};
+use crate::web::{self, AppState, RemoteCommand};
 
 const INPUT_CHANNEL_CAPACITY: usize = 64;
 const MQTT_REQUEST_CAPACITY: usize = 16;
 const TICK: Duration = Duration::from_secs(1);
+const ZONE_UPDATES_CAPACITY: usize = 32;
+const COMMAND_CAPACITY: usize = 8;
 
 pub fn run(args: &ServeArgs) -> Result<()> {
     let config = Config::load(&args.config)?;
@@ -76,24 +83,85 @@ async fn serve(
     let (client, eventloop) =
         AsyncClient::new(mqtt::options(&config, password), MQTT_REQUEST_CAPACITY);
     let link = tokio::spawn(mqtt::run(
-        client,
+        client.clone(),
         eventloop,
         Topics::new(&config.mqtt),
         input_tx.clone(),
         stopped(stop_rx.clone()),
     ));
-    let ticker = tokio::spawn(tick(input_tx, stopped(stop_rx)));
+    let ticker = tokio::spawn(tick(input_tx, stopped(stop_rx.clone())));
 
     let writer = spawn_event_writer(store);
     let engine = Engine::new(Settings::from(&config), events);
-    // Consumers (web, republisher) subscribe to this from milestone 3 on.
-    let (snapshot_tx, _) = watch::channel(Arc::new(engine.snapshot(now())));
+    let (snapshot_tx, snapshot_rx) = watch::channel(Arc::new(engine.snapshot(now())));
+
+    let ctx = Ctx {
+        base: config.web.base_path.clone(),
+        tz: TimeZone::system(),
+        thresholds: config.health.clone(),
+    };
+    let (zones_tx, zones_rx) = watch::channel(Arc::new(Vec::new()));
+    let (updates_tx, _) = broadcast::channel(ZONE_UPDATES_CAPACITY);
+    tokio::spawn(zones::publish(
+        ZoneCache::new(ctx.clone()),
+        snapshot_rx.clone(),
+        zones_tx,
+        updates_tx.clone(),
+    ));
+
+    let (commands_tx, commands_rx) = mpsc::channel(COMMAND_CAPACITY);
+    tokio::spawn(forward_commands(
+        client,
+        format!("{}/remote", config.mqtt.topic),
+        commands_rx,
+    ));
+
+    let listener = TcpListener::bind(config.web.listen)
+        .await
+        .with_context(|| format!("cannot listen on {}", config.web.listen))?;
+    tracing::info!(
+        "serving http://{}{}/",
+        config.web.listen,
+        config.web.base_path
+    );
+    let app = web::router(AppState {
+        ctx,
+        snapshots: snapshot_rx,
+        zones: zones_rx,
+        updates: updates_tx,
+        commands: commands_tx,
+        stopping: stop_rx.clone(),
+    });
+    let server = tokio::spawn(
+        axum::serve(listener, app)
+            .with_graceful_shutdown(stopped(stop_rx))
+            .into_future(),
+    );
+
     run_engine(engine, input_rx, &snapshot_tx, &writer).await;
 
     link.await.context("MQTT task failed")?;
     ticker.await.context("tick task failed")?;
+    server
+        .await
+        .context("HTTP task failed")?
+        .context("HTTP server failed")?;
     drop(writer);
     Ok(())
+}
+
+/// Publishes page commands to Shairport Sync's remote control topic.
+async fn forward_commands(
+    client: AsyncClient,
+    topic: String,
+    mut commands: mpsc::Receiver<RemoteCommand>,
+) {
+    while let Some(cmd) = commands.recv().await {
+        tracing::info!("command: {cmd}");
+        if let Err(e) = client.publish(&topic, QoS::AtLeastOnce, false, cmd).await {
+            tracing::error!("cannot publish {cmd} to {topic}: {e}");
+        }
+    }
 }
 
 async fn tick(inputs: mpsc::Sender<Input>, stop: impl std::future::Future<Output = ()>) {

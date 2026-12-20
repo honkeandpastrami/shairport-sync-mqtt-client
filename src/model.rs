@@ -109,6 +109,17 @@ pub enum StreamType {
     Buffered,
 }
 
+impl StreamType {
+    /// e.g. "AirPlay 2 Buffered".
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Classic => "AirPlay 1",
+            Self::Realtime => "AirPlay 2 Realtime",
+            Self::Buffered => "AirPlay 2 Buffered",
+        }
+    }
+}
+
 /// `<topic>/session_source`: `<session>/<stream type>/<codec>/<rate>/<format>/<channels>`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionSource {
