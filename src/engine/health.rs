@@ -27,16 +27,34 @@ impl Level {
     }
 }
 
+/// Which rule produced the verdict.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cause {
+    ConnectionLost,
+    Stalled,
+    ClockNotReady,
+    DeviceBusy,
+    Dropouts,
+    BufferLow,
+    SyncErrorHigh,
+    Muted,
+    DeviceNotPlaying,
+    Clean,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Health {
     pub level: Level,
+    pub cause: Cause,
     pub reason: String,
 }
 
 impl Health {
-    fn new(level: Level, reason: impl Into<String>) -> Self {
+    fn new(level: Level, cause: Cause, reason: impl Into<String>) -> Self {
         Self {
             level,
+            cause,
             reason: reason.into(),
         }
     }
@@ -58,11 +76,18 @@ pub struct HealthInputs<'a> {
 /// STOPPED, UNKNOWN).
 pub fn health(i: &HealthInputs) -> Option<Health> {
     match i.state {
-        PlayerState::Down => return Some(Health::new(Level::Faulty, "Connection lost")),
+        PlayerState::Down => {
+            return Some(Health::new(
+                Level::Faulty,
+                Cause::ConnectionLost,
+                "Connection lost",
+            ));
+        }
         PlayerState::Stalled => {
             let secs = i.stats_silence.as_secs();
             return Some(Health::new(
                 Level::Faulty,
+                Cause::Stalled,
                 format!("No statistics for {secs} s"),
             ));
         }
@@ -70,39 +95,62 @@ pub fn health(i: &HealthInputs) -> Option<Health> {
         PlayerState::Idle | PlayerState::Stopped | PlayerState::Unknown => return None,
     }
     if i.clock.is_some_and(|c| !c.is_ok()) {
-        return Some(Health::new(Level::Faulty, "AirPlay clock not ready"));
+        return Some(Health::new(
+            Level::Faulty,
+            Cause::ClockNotReady,
+            "AirPlay clock not ready",
+        ));
     }
     if i.device == Some(DeviceState::Busy) {
-        return Some(Health::new(Level::Faulty, "Output device busy"));
+        return Some(Health::new(
+            Level::Faulty,
+            Cause::DeviceBusy,
+            "Output device busy",
+        ));
     }
     let faults = i.window.map_or(0, |w| w.faults.total());
     if faults > 0 {
         let s = if faults == 1 { "" } else { "s" };
-        return Some(Health::new(Level::Degraded, format!("{faults} dropout{s}")));
+        return Some(Health::new(
+            Level::Degraded,
+            Cause::Dropouts,
+            format!("{faults} dropout{s}"),
+        ));
     }
     if let Some(w) = i.window {
         if w.min_dac_queue_ms
             .is_some_and(|ms| ms < i.thresholds.min_dac_queue_ms_warn)
         {
-            return Some(Health::new(Level::Degraded, "Output buffer running low"));
+            return Some(Health::new(
+                Level::Degraded,
+                Cause::BufferLow,
+                "Output buffer running low",
+            ));
         }
         if w.avg_sync_error_ms
             .is_some_and(|ms| ms.abs() > i.thresholds.sync_error_ms_warn)
         {
-            return Some(Health::new(Level::Degraded, "Sync error high"));
+            return Some(Health::new(
+                Level::Degraded,
+                Cause::SyncErrorHigh,
+                "Sync error high",
+            ));
         }
     }
     if is_clean_audio(i.state, i.clock, i.device, i.muted, faults) {
-        return Some(Health::new(Level::Clean, "Audio clean"));
+        return Some(Health::new(Level::Clean, Cause::Clean, "Audio clean"));
     }
     // Playing without faults, but not clean: the remaining clean-audio
     // conditions.
-    let reason = if i.muted {
-        "Muted"
+    Some(if i.muted {
+        Health::new(Level::Degraded, Cause::Muted, "Muted")
     } else {
-        "Output device not playing"
-    };
-    Some(Health::new(Level::Degraded, reason))
+        Health::new(
+            Level::Degraded,
+            Cause::DeviceNotPlaying,
+            "Output device not playing",
+        )
+    })
 }
 
 #[cfg(test)]

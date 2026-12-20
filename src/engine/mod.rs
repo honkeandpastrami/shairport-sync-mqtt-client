@@ -488,6 +488,7 @@ impl Engine {
             events: self.events.recent().cloned().collect(),
             last_seen: self.last_seen_wall.map(unix),
             last_stats: self.last_stats_wall.map(unix),
+            cover: self.cover.clone(),
         }
     }
 }
