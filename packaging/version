@@ -5,7 +5,9 @@
 #   packaging/version
 #
 # On a release tag: X.Y.Z. After one: X.Y.Z-dev.N+g<commit>, N commits later.
-# With no tag: 0.0.0-dev+g<commit>. Uncommitted changes add ".dirty".
+# With no tag: 0.0.0-dev+g<commit>. Uncommitted changes to tracked files add
+# ".dirty" (as `git describe --dirty`); untracked files, such as build caches,
+# don't.
 
 set -eu
 
@@ -21,7 +23,7 @@ if d=$(git describe --tags --long --dirty --match 'v[0-9]*' 2> /dev/null); then
         echo "$v-dev.$n+$commit$dirty"
     fi
 elif commit=$(git rev-parse --short HEAD 2> /dev/null); then
-    [ -z "$(git status --porcelain 2> /dev/null)" ] && dirty= || dirty=.dirty
+    [ -z "$(git status --porcelain --untracked-files=no 2> /dev/null)" ] && dirty= || dirty=.dirty
     echo "0.0.0-dev+g$commit$dirty"
 else
     echo "0.0.0-dev"
