@@ -83,6 +83,7 @@ fn every_formula() {
     );
     assert_eq!(f.min_dac_queue_frames, Some(4800));
     close(f.min_dac_queue_ms, 100.0);
+    assert!(f.max_dac_queue_ms.unwrap() >= 100.0);
     assert_eq!(f.min_buffer_packets, Some(200));
     assert_eq!(f.max_buffer_packets, Some(220));
     assert_eq!(f.ap2_buffer_bytes, None);

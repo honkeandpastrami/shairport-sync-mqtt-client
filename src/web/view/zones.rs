@@ -112,25 +112,6 @@ fn action(ctx: &Ctx, s: &Snapshot) -> Html {
         (false, true) => "Was playing",
         (false, false) => "Nothing playing",
     };
-    let artist_album: Vec<&str> = [np.artist.as_deref(), np.album.as_deref()]
-        .into_iter()
-        .flatten()
-        .collect();
-    let format_line = {
-        let conversion: Vec<&str> = [np.source_format.as_deref(), np.output_format.as_deref()]
-            .into_iter()
-            .flatten()
-            .collect();
-        let backend = s.instance.as_ref().map(|i| i.backend.to_uppercase());
-        [
-            Some(conversion.join(" to ")).filter(|c| !c.is_empty()),
-            backend,
-        ]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" · ")
-    };
     let cmd = |action: &str| format!("{}/cmd/{action}", ctx.base);
     let (toggle_action, toggle_label) = if p.active {
         ("pause", "Pause")
@@ -155,11 +136,14 @@ fn action(ctx: &Ctx, s: &Snapshot) -> Html {
                     } @else {
                         p.track-title.missing { "No track information" }
                     }
-                    @if !artist_album.is_empty() {
-                        p.track-sub { (artist_album.join(" · ")) }
+                    @if let Some(a) = &np.artist {
+                        p.track-sub { (a) }
                     }
-                    @if !format_line.is_empty() {
-                        p.track-format { (format_line) }
+                    @if let Some(a) = &np.album {
+                        p.track-sub { (a) }
+                    }
+                    @if let Some(f) = &np.source_format {
+                        p.track-format { (f) }
                     }
                 }
             }
@@ -199,19 +183,11 @@ pub(super) fn span_text(secs: u64) -> String {
     }
 }
 
-fn window_text(secs: u64) -> String {
-    format!("Last {}", span_text(secs))
-}
-
 fn stats_label(ctx: &Ctx, s: &Snapshot) -> Html {
     let active = present(s).active;
     let text = match (active, s.last_stats) {
-        (true, Some(t)) => format!(
-            "{} · updated {}",
-            window_text(s.history_window_secs),
-            timefmt::relative(t, s.at, &ctx.tz)
-        ),
-        (true, None) => window_text(s.history_window_secs),
+        (true, Some(t)) => format!("Updated {}", timefmt::relative(t, s.at, &ctx.tz)),
+        (true, None) => "Waiting for statistics".to_string(),
         (false, Some(t)) => format!("Last known, at {}", timefmt::moment(t, s.at, &ctx.tz)),
         (false, None) => "No statistics yet".to_string(),
     };
@@ -220,17 +196,23 @@ fn stats_label(ctx: &Ctx, s: &Snapshot) -> Html {
     }
 }
 
-struct Tile {
+struct Tile<'a> {
     label: &'static str,
     value: String,
-    unit: &'static str,
+    unit: &'a str,
     warn: bool,
 }
 
 /// Sync error and sync window are already averages over hundreds of
 /// measurements, so they show the latest window, as the plot and the health
-/// verdict do. The rest show the smoothed figures.
-fn tiles(ctx: &Ctx, f: &Figures, sm: &Smoothed) -> Vec<Tile> {
+/// verdict do. The rest show the smoothed figures. The output format comes
+/// from the session, e.g. "S32_LE 48 kHz", shown as value and unit.
+fn tiles<'a>(
+    ctx: &Ctx,
+    f: &Figures,
+    sm: &Smoothed,
+    output_format: Option<&'a str>,
+) -> Vec<Tile<'a>> {
     let t = &ctx.thresholds;
     let tile = |label, value: Option<String>, unit, warn| {
         value.map(|value| Tile {
@@ -242,38 +224,17 @@ fn tiles(ctx: &Ctx, f: &Figures, sm: &Smoothed) -> Vec<Tile> {
     };
     let range =
         |lo: Option<f64>, hi: Option<f64>| lo.zip(hi).map(|(lo, hi)| num::range(lo, hi, 1.0, 0));
+    let jitter = sm
+        .net_correction_ppm
+        .zip(sm.all_correction_ppm)
+        .map(|(net, all)| (all - net.abs()).max(0.0));
     [
+        // Input
         tile(
-            "Sync error",
-            f.avg_sync_error_ms.map(|v| num::fixed(v, 1)),
-            "ms",
-            f.avg_sync_error_ms
-                .is_some_and(|v| v.abs() > t.sync_error_ms_warn),
-        ),
-        tile(
-            "Sync window",
-            f.sync_window_ms.map(|v| num::fixed(v, 1)),
-            "ms",
+            "Input bitrate",
+            range(sm.min_input_kbit_s, sm.max_input_kbit_s),
+            "kbit/s",
             false,
-        ),
-        tile(
-            "Net corrections",
-            sm.net_correction_ppm.map(|v| num::fixed(v, 0)),
-            "ppm",
-            false,
-        ),
-        tile(
-            "All corrections",
-            sm.all_correction_ppm.map(|v| num::fixed(v, 0)),
-            "ppm",
-            false,
-        ),
-        tile(
-            "Min DAC queue",
-            sm.min_dac_queue_ms.map(|v| num::fixed(v, 0)),
-            "ms",
-            sm.min_dac_queue_ms
-                .is_some_and(|v| v < t.min_dac_queue_ms_warn),
         ),
         tile(
             "Buffer",
@@ -292,28 +253,30 @@ fn tiles(ctx: &Ctx, f: &Figures, sm: &Smoothed) -> Vec<Tile> {
                     warn: false,
                 }
             }),
+        // Processing
         tile(
-            "Output rate",
-            sm.output_fps_raw.map(|v| num::fixed(v, 1)),
-            "fps",
+            "Sync error",
+            f.avg_sync_error_ms.map(|v| num::fixed(v, 1)),
+            "ms",
+            f.avg_sync_error_ms
+                .is_some_and(|v| v.abs() > t.sync_error_ms_warn),
+        ),
+        tile(
+            "Sync window",
+            f.sync_window_ms.map(|v| num::fixed(v, 1)),
+            "ms",
             false,
         ),
         tile(
-            "Corrected rate",
-            sm.output_fps_corrected.map(|v| num::fixed(v, 1)),
-            "fps",
+            "Drift",
+            sm.net_correction_ppm.map(|v| num::fixed(v, 0)),
+            "ppm",
             false,
         ),
         tile(
-            "Received rate",
-            sm.received_fps.map(|v| num::fixed(v, 0)),
-            "fps",
-            false,
-        ),
-        tile(
-            "Input bitrate",
-            sm.input_kbit_s.map(|v| num::fixed(v, 0)),
-            "kbit/s",
+            "Jitter corrections",
+            jitter.map(|v| num::fixed(v, 0)),
+            "ppm",
             false,
         ),
         tile(
@@ -322,6 +285,29 @@ fn tiles(ctx: &Ctx, f: &Figures, sm: &Smoothed) -> Vec<Tile> {
             "%",
             false,
         ),
+        // Output
+        tile(
+            "DAC rate",
+            sm.output_fps_corrected.map(|v| num::fixed(v, 1)),
+            "fps",
+            false,
+        ),
+        tile(
+            "DAC queue",
+            range(sm.min_dac_queue_ms, sm.max_dac_queue_ms),
+            "ms",
+            sm.min_dac_queue_ms
+                .is_some_and(|v| v < t.min_dac_queue_ms_warn),
+        ),
+        output_format.map(|of| {
+            let (value, unit) = of.split_once(' ').unwrap_or((of, ""));
+            Tile {
+                label: "DAC format",
+                value: value.to_string(),
+                unit,
+                warn: false,
+            }
+        }),
     ]
     .into_iter()
     .flatten()
@@ -407,7 +393,7 @@ fn stats(ctx: &Ctx, s: &Snapshot) -> Html {
             (plot::plot(&s.history, s.history_window_secs))
             @if let (Some(f), Some(sm)) = (&s.figures, &s.smoothed) {
                 div.figures {
-                    @for t in tiles(ctx, f, sm) {
+                    @for t in tiles(ctx, f, sm, s.now_playing.output_format.as_deref()) {
                         div.figure {
                             span.label { (t.label) }
                             span.value.warn[t.warn] {

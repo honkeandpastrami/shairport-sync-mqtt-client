@@ -306,5 +306,5 @@ fn while_playing_only_the_label_ticks() {
     });
     let names: Vec<_> = changed.iter().map(|(z, _)| *z).collect();
     assert_eq!(names, vec![Zone::StatsLabel]);
-    assert!(changed[0].1.contains("updated 3 s ago"));
+    assert!(changed[0].1.contains("Updated 3 s ago"));
 }

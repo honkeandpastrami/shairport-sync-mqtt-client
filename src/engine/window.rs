@@ -74,6 +74,7 @@ pub struct Figures {
     pub faults: Faults,
     pub min_dac_queue_frames: Option<u64>,
     pub min_dac_queue_ms: Option<f64>,
+    pub max_dac_queue_ms: Option<f64>,
     pub min_buffer_packets: Option<i64>,
     pub max_buffer_packets: Option<i64>,
     /// Buffered only; the newer message's value.
@@ -204,6 +205,11 @@ fn compute(a: &Stats, b: &Stats, formats: &Formats) -> Figures {
         .dac_queue_frames
         .zip(bo.dac_queue_frames)
         .map(|(x, y)| x.min(y));
+    let max_dac_queue_frames = ao
+        .dac_queue_frames
+        .zip(bo.dac_queue_frames)
+        .map(|(x, y)| x.max(y));
+    let frames_ms = |frames: u64| frames as f64 / f64::from(output_rate) * 1000.0;
 
     Figures {
         session: b.session.clone(),
@@ -231,8 +237,8 @@ fn compute(a: &Stats, b: &Stats, formats: &Formats) -> Figures {
             output_breaks: d_breaks,
         },
         min_dac_queue_frames,
-        min_dac_queue_ms: min_dac_queue_frames
-            .map(|frames| frames as f64 / f64::from(output_rate) * 1000.0),
+        min_dac_queue_ms: min_dac_queue_frames.map(frames_ms),
+        max_dac_queue_ms: max_dac_queue_frames.map(frames_ms),
         min_buffer_packets: ai
             .buffer_packets
             .zip(bi.buffer_packets)

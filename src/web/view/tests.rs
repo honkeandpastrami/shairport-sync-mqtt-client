@@ -55,6 +55,7 @@ fn figures() -> Figures {
         },
         min_dac_queue_frames: Some(5568),
         min_dac_queue_ms: Some(116.0),
+        max_dac_queue_ms: Some(118.0),
         min_buffer_packets: Some(200),
         max_buffer_packets: Some(220),
         ap2_buffer_bytes: Some(1_600_000),
@@ -69,12 +70,12 @@ fn smoothed() -> Smoothed {
     Smoothed {
         net_correction_ppm: Some(3.0),
         all_correction_ppm: Some(12.0),
-        output_fps_raw: Some(48_000.3),
-        output_fps_corrected: Some(47_999.9),
-        received_fps: None,
-        input_kbit_s: Some(256.0),
+        output_fps_corrected: Some(48_000.3),
+        min_input_kbit_s: Some(240.0),
+        max_input_kbit_s: Some(270.0),
         silence_fraction: Some(0.0),
         min_dac_queue_ms: Some(104.0),
+        max_dac_queue_ms: Some(120.0),
         min_buffer_packets: Some(190.0),
         max_buffer_packets: Some(230.0),
         min_ap2_buffer_bytes: Some(400_000.0),
@@ -129,6 +130,8 @@ pub fn playing() -> Snapshot {
                 at: Instant::now(),
                 ts: NOW - 20.0 + 2.0 * i as f64,
                 sync_error_ms: Some(0.1 * i as f64),
+                min_dac_queue_ms: None,
+                max_dac_queue_ms: None,
                 level: Some(Level::Clean),
                 faults: 0,
             })
@@ -185,14 +188,20 @@ fn playing_clean() {
     let s = playing();
     let html = page_html(&s);
     assert_clean(&html);
+    assert_eq!(
+        html.matches(r#"<details class="fold">"#).count(),
+        2,
+        "stats and events start folded"
+    );
     let title = zone(Zone::Title, &s);
     assert!(title.contains(r#"data-accent="green""#));
     assert!(title.contains("Living room") && title.contains(">Playing<"));
     assert!(title.contains("Test iPhone · AirPlay 2 Buffered"));
     let action = zone(Zone::Action, &s);
     assert!(action.contains("Now playing"));
-    assert!(action.contains("AAC 48 kHz to S32_LE 48 kHz · ALSA"));
-    assert!(action.contains("Artist · Album"));
+    assert!(action.contains(r#"<p class="track-format">AAC 48 kHz</p>"#));
+    assert!(!action.contains("S32_LE") && !action.contains("ALSA"));
+    assert!(action.contains(r#"<p class="track-sub">Artist</p><p class="track-sub">Album</p>"#));
     assert!(action.contains(r#"aria-label="Pause""#) && action.contains("/airplay/cmd/pause"));
     assert!(!action.contains("disabled"));
     assert!(action.contains(r#"src="/airplay/cover?h=0123456789abcdef""#));
@@ -202,18 +211,22 @@ fn playing_clean() {
         status.contains("Audio clean")
             && status.contains("No dropouts, resyncs or underruns right now.")
     );
-    assert!(zone(Zone::StatsLabel, &s).contains("Last 10 min · updated 2 s ago"));
+    assert!(zone(Zone::StatsLabel, &s).contains("Updated 2 s ago"));
     let stats = zone(Zone::Stats, &s);
     for text in [
         "Sync error",
         "0.4",
-        "Min DAC queue",
-        "104",
+        "DAC queue",
+        "104\u{2013}120",
         "190\u{2013}230",
         "AP2 buffer",
         "0.4\u{2013}1.6",
         "MB",
         "48,000.3",
+        r#"S32_LE <span class="unit">48 kHz</span>"#,
+        "240\u{2013}270",
+        "Drift",
+        "Jitter corrections",
         "Clock ok",
         "ALSA playing",
         "Version 5.8.3-dev",
@@ -226,7 +239,7 @@ fn playing_clean() {
         "absent figures are hidden"
     );
     assert!(
-        !stats.contains("48,000.1") && !stats.contains("116"),
+        !stats.contains("48,000.1") && !stats.contains(">116"),
         "tiles show the smoothed figures, not the latest window"
     );
     assert!(!stats.contains("class=\"stats dim\""));
@@ -277,7 +290,7 @@ fn thresholds_color_figures() {
     s.figures.as_mut().unwrap().avg_sync_error_ms = Some(-6.8);
     let stats = zone(Zone::Stats, &s);
     assert!(
-        stats.contains(r#"<span class="value warn">9 <span class="unit">ms</span>"#),
+        stats.contains(r#"<span class="value warn">9–120 <span class="unit">ms</span>"#),
         "{stats}"
     );
     assert!(stats.contains("\u{2212}6.8"));
