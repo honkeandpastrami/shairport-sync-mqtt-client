@@ -390,10 +390,7 @@ fn stats(ctx: &Ctx, s: &Snapshot) -> Html {
     let dim = !p.active;
     html! {
         div #stats.stats.dim[dim] data-accent=(p.accent.as_str()) sse-swap="stats" hx-swap=(SWAP) {
-            div.plot-block {
-                span.label { "Sync error" }
-                (plot::plot(&s.history, s.history_window_secs))
-            }
+            (plot::plot(&s.history, s.history_window_secs))
             @if let (Some(f), Some(sm)) = (&s.figures, &s.smoothed) {
                 div.figures {
                     @for t in tiles(ctx, f, sm, s.now_playing.output_format.as_deref()) {

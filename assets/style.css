@@ -11,6 +11,7 @@
   --green: #4ADE80; --green-soft: rgba(74,222,128,.13); --green-line: rgba(74,222,128,.35); --green-text: #86EFAC;
   --amber: #F5B33D; --amber-soft: rgba(245,179,61,.13); --amber-line: rgba(245,179,61,.38); --amber-text: #FCD58A;
   --red: #F87171; --red-soft: rgba(248,113,113,.12); --red-line: rgba(248,113,113,.36); --red-text: #FCA5A5;
+  --cyan: #5CC8E6; --violet: #B4A0F5;
   --neutral: #8A8E97; --neutral-soft: rgba(255,255,255,.08); --neutral-line: rgba(255,255,255,.16); --neutral-text: #C4C6CC;
 
   --glow-1: #26272d; --glow-2: #16171b;
@@ -213,11 +214,16 @@ label.cover:has(input:focus-visible) { outline: 2px solid var(--text); outline-o
 
 .stats { display: flex; flex-direction: column; gap: 16px; }
 
-.plot-block { display: flex; flex-direction: column; gap: 8px; }
-.plot-body { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; }
+/* Two y axes around one plot: DAC queue left, sync error right. Each axis
+   and its title wear their signal's colour. */
+.plot-body { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; }
+.plot-body > .label.queue { grid-column: 1 / 3; color: var(--cyan); margin-bottom: 6px; }
+.plot-body > .label.sync { grid-column: 3; color: var(--violet); margin-bottom: 6px; justify-self: end; white-space: nowrap; }
 .plot-x { grid-column: 2; display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); }
+.plot-axis.queue { color: var(--cyan); }
+.plot-axis.sync { color: var(--violet); text-align: left; }
 .plot-axis {
-  height: 80px;
+  height: 120px;
   font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; text-align: right;
 }
 /* Zero-height rows keep the column as wide as the longest label; `top` places each. */
@@ -225,14 +231,17 @@ label.cover:has(input:focus-visible) { outline: 2px solid var(--text); outline-o
 .plot { display: block; min-width: 0; }
 .plot .grid { stroke: rgba(255,255,255,.08); vector-effect: non-scaling-stroke; }
 .plot .zero { stroke: rgba(255,255,255,.14); stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
-.plot .series {
+.plot .queue-band { fill: var(--cyan); fill-opacity: .2; }
+.plot .queue-line, .plot .sync-line {
   fill: none;
-  stroke: var(--accent);
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
 }
+.plot .queue-line { stroke: var(--cyan); }
+.plot .sync-line { stroke: var(--violet); }
+.plot .fault { stroke: var(--red); stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 
 .figures {
   display: grid;

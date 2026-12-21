@@ -2,7 +2,11 @@
 
 ## Web page
 
-`http://127.0.0.1:8497/airplay/` by default (`web.listen` + `web.base_path`), reachable only from the same machine unless proxied ([deployment.md](deployment.md#nginx)). It shows the player's state, what is playing, playback health, a plot of the last 10 minutes of sync error, and recent events. It updates live. The server pushes changes, so there is nothing to refresh. Statistics and events start folded. Tap a heading to open it. Prev, play/pause, next and stop are disabled while the player is down, stopped or unknown.
+`http://127.0.0.1:8497/airplay/` by default (`web.listen` + `web.base_path`), reachable only from the same machine unless proxied ([deployment.md](deployment.md#nginx)). It shows the player's state, what is playing, playback health, a plot of the last 10 minutes of DAC queue and sync error, and recent events. It updates live. The server pushes changes, so there is nothing to refresh. Statistics and events start folded. Tap a heading to open it. Prev, play/pause, next and stop are disabled while the player is down, stopped or unknown.
+
+### Plot
+
+One plot, two y axes. The left axis is the DAC queue: a band from its low to its high in each statistics window, with a line along the low. It is the headroom before an underrun, which happens when it reaches 0. The right axis is sync error, centred on 0. A red tick on the baseline marks a window with dropouts. The plot's colours never change. The tiles and the status box carry warnings.
 
 ### Figures
 

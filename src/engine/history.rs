@@ -1,4 +1,4 @@
-//! Recent sync error and health, for the plot (spec §6.5).
+//! Recent sync error, DAC queue and health, for the plot (spec §6.5).
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -14,6 +14,9 @@ pub struct Point {
     /// Unix seconds.
     pub ts: f64,
     pub sync_error_ms: Option<f64>,
+    /// Lowest and highest DAC queue in the window.
+    pub min_dac_queue_ms: Option<f64>,
+    pub max_dac_queue_ms: Option<f64>,
     pub level: Option<Level>,
     /// Audible faults in the window ending here.
     pub faults: u64,

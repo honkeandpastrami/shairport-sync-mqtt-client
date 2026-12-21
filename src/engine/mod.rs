@@ -312,6 +312,8 @@ impl Engine {
             at: now.mono,
             ts: now.unix(),
             sync_error_ms: self.figures.as_ref().and_then(|f| f.avg_sync_error_ms),
+            min_dac_queue_ms: self.figures.as_ref().and_then(|f| f.min_dac_queue_ms),
+            max_dac_queue_ms: self.figures.as_ref().and_then(|f| f.max_dac_queue_ms),
             level,
             faults: faults.total(),
         });

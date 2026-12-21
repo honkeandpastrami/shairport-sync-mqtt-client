@@ -5,6 +5,8 @@ fn point(at: Instant, faults: u64) -> Point {
         at,
         ts: 0.0,
         sync_error_ms: Some(0.1),
+        min_dac_queue_ms: None,
+        max_dac_queue_ms: None,
         level: Some(Level::Clean),
         faults,
     }

@@ -130,6 +130,8 @@ pub fn playing() -> Snapshot {
                 at: Instant::now(),
                 ts: NOW - 20.0 + 2.0 * i as f64,
                 sync_error_ms: Some(0.1 * i as f64),
+                min_dac_queue_ms: None,
+                max_dac_queue_ms: None,
                 level: Some(Level::Clean),
                 faults: 0,
             })
@@ -237,7 +239,7 @@ fn playing_clean() {
         "absent figures are hidden"
     );
     assert!(
-        !stats.contains("48,000.1") && !stats.contains("116"),
+        !stats.contains("48,000.1") && !stats.contains(">116"),
         "tiles show the smoothed figures, not the latest window"
     );
     assert!(!stats.contains("class=\"stats dim\""));
