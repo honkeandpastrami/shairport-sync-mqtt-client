@@ -83,9 +83,7 @@ impl Hold {
 pub struct Smoothed {
     pub net_correction_ppm: Option<f64>,
     pub all_correction_ppm: Option<f64>,
-    pub output_fps_raw: Option<f64>,
     pub output_fps_corrected: Option<f64>,
-    pub received_fps: Option<f64>,
     pub min_input_kbit_s: Option<f64>,
     pub max_input_kbit_s: Option<f64>,
     pub silence_fraction: Option<f64>,
@@ -102,9 +100,7 @@ pub struct Smoother {
     session: Option<String>,
     net_correction: Ratio,
     all_correction: Ratio,
-    output_fps_raw: Ratio,
     output_fps_corrected: Ratio,
-    received_fps: Ratio,
     min_input_rate: Hold,
     max_input_rate: Hold,
     silence: Ratio,
@@ -130,10 +126,8 @@ impl Smoother {
             let all = i.frames_inserted.zip(i.frames_deleted).map(|(a, b)| a + b);
             self.net_correction.push(dt, net, i.frames_sent);
             self.all_correction.push(dt, all, i.frames_sent);
-            self.output_fps_raw.push(dt, i.dac_frames, i.dac_raw_us);
             self.output_fps_corrected
                 .push(dt, i.dac_frames, i.dac_corrected_us);
-            self.received_fps.push(dt, i.rx_frames, i.t_us);
             self.min_input_rate.min(dt, f.input_kbit_s);
             self.max_input_rate.max(dt, f.input_kbit_s);
             self.silence.push(dt, i.silence_frames, i.frames_sent);
@@ -158,9 +152,7 @@ impl Smoother {
         Smoothed {
             net_correction_ppm: per_second(&self.net_correction),
             all_correction_ppm: per_second(&self.all_correction),
-            output_fps_raw: per_second(&self.output_fps_raw),
             output_fps_corrected: per_second(&self.output_fps_corrected),
-            received_fps: per_second(&self.received_fps),
             min_input_kbit_s: self.min_input_rate.value,
             max_input_kbit_s: self.max_input_rate.value,
             silence_fraction: self.silence.value(),

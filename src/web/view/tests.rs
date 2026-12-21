@@ -69,9 +69,7 @@ fn smoothed() -> Smoothed {
     Smoothed {
         net_correction_ppm: Some(3.0),
         all_correction_ppm: Some(12.0),
-        output_fps_raw: Some(48_000.3),
-        output_fps_corrected: Some(47_999.9),
-        received_fps: None,
+        output_fps_corrected: Some(48_000.3),
         min_input_kbit_s: Some(240.0),
         max_input_kbit_s: Some(270.0),
         silence_fraction: Some(0.0),

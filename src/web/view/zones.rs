@@ -292,18 +292,6 @@ fn tiles<'a>(
             }
         }),
         tile(
-            "Output rate",
-            sm.output_fps_raw.map(|v| num::fixed(v, 1)),
-            "fps",
-            false,
-        ),
-        tile(
-            "Received rate",
-            sm.received_fps.map(|v| num::fixed(v, 0)),
-            "fps",
-            false,
-        ),
-        tile(
             "Input bitrate",
             range(sm.min_input_kbit_s, sm.max_input_kbit_s),
             "kbit/s",

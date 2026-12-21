@@ -31,8 +31,7 @@ fn close(v: Option<f64>, expected: f64, tolerance: f64) {
 fn first_window_is_the_raw_figure() {
     let s = &run("Classic", 1, |_, _| {})[0];
     close(s.net_correction_ppm, 20.0 / 96_000.0 * 1e6, 1e-9);
-    close(s.output_fps_raw, 48_000.0, 1e-9);
-    close(s.received_fps, 44_100.0, 1e-9);
+    close(s.output_fps_corrected, 96_000.0 / 2.0001, 1e-6);
     close(s.min_input_kbit_s, 256.0, 1e-9);
     close(s.max_input_kbit_s, 256.0, 1e-9);
     close(s.min_dac_queue_ms, 100.0, 1e-9);
@@ -90,8 +89,8 @@ fn invalid_output_windows_are_skipped() {
             b.output.dac_frames = b.output.dac_frames.map(|x| x + 1_000_000);
         }
     });
-    close(all[1].output_fps_raw, 48_000.0, 1e-9);
-    close(all[2].output_fps_raw, 48_000.0, 1e-9);
+    close(all[1].output_fps_corrected, 96_000.0 / 2.0001, 1e-6);
+    close(all[2].output_fps_corrected, 96_000.0 / 2.0001, 1e-6);
 }
 
 #[test]

@@ -450,7 +450,7 @@ fn clean_playback() {
     assert_eq!(s.health.unwrap().level, health::Level::Clean);
     let f = s.figures.unwrap();
     assert!(f.avg_sync_error_ms.is_some());
-    assert!(s.smoothed.unwrap().output_fps_raw.is_some());
+    assert!(s.smoothed.unwrap().output_fps_corrected.is_some());
     assert_eq!(s.history.len(), 1);
     assert_eq!(s.history[0].level, Some(health::Level::Clean));
 }
