@@ -259,7 +259,7 @@ fn base_path_can_be_empty() {
     c.base = String::new();
     assert_eq!(
         c.asset("style.css"),
-        format!("/assets/style.css?v={}", env!("CARGO_PKG_VERSION"))
+        format!("/assets/style.css?v={}", crate::VERSION)
     );
 }
 

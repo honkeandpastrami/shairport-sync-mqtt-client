@@ -12,6 +12,13 @@ mod web;
 
 use std::process::ExitCode;
 
+/// This build's version. Releases set `SHAIRPORT_SYNC_MQTT_CLIENT_VERSION` from
+/// the release tag (packaging/version); other builds report Cargo.toml's 0.0.0.
+pub const VERSION: &str = match option_env!("SHAIRPORT_SYNC_MQTT_CLIENT_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 use clap::Parser;
 
 use cli::{Cli, Command};

@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# release-version: the version a release of HEAD on main gets (.github/workflows/release.yml).
+#
+#   packaging/release-version
+#
+# HEAD already tagged vX.Y.Z (a release run again): X.Y.Z. Otherwise the last
+# release's version (0.0.0 before the first), bumped once by the largest bump
+# among the pull requests merged since, from each one's labels: `release:major`,
+# `release:minor`, `release:patch` or, with none of them, minor.
+# Dependabot's pull requests are always a patch, whatever their labels: a
+# dependency bump isn't a feature or a breaking change of ours.
+# Reads the labels with `gh`, so it needs GH_TOKEN and GITHUB_REPOSITORY.
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+tag=$(git tag --points-at HEAD --list 'v[0-9]*.[0-9]*.[0-9]*' | sort -V | tail -n 1)
+if [ -n "$tag" ]; then
+    echo "${tag#v}"
+    exit 0
+fi
+
+# Before the first release, every commit counts and the base is 0.0.0.
+if last=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD 2> /dev/null); then
+    range=$last..HEAD
+else
+    last=v0.0.0
+    range=HEAD
+fi
+IFS=. read -r major minor patch <<< "${last#v}"
+
+# 0 patch, 1 minor, 2 major.
+bump=0
+for commit in $(git rev-list --first-parent "$range"); do
+    # The pull request's author on the first line, then one label per line.
+    pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" --jq '.[0] | (.user.login // ""), ((.labels // [])[].name)')
+    author=$(head -n 1 <<< "$pr")
+    labels=$(tail -n +2 <<< "$pr")
+    if [ "$author" = "dependabot[bot]" ]; then
+        this=0
+    elif grep -qx release:major <<< "$labels"; then
+        this=2
+    elif grep -qx release:minor <<< "$labels"; then
+        this=1
+    elif grep -qx release:patch <<< "$labels"; then
+        this=0
+    else
+        this=1
+    fi
+    [ "$this" -gt "$bump" ] && bump=$this
+done
+
+case $bump in
+    2) echo "$((major + 1)).0.0" ;;
+    1) echo "$major.$((minor + 1)).0" ;;
+    0) echo "$major.$minor.$((patch + 1))" ;;
+esac

@@ -1,10 +1,11 @@
 [package]
 name = "shairport-sync-mqtt-client"
-version = "0.1.0"
+version = "0.0.0"
 edition = "2024"
-description = "Monitor and control Shairport Sync over MQTT: web page, home-automation state, CLI"
+description = "Monitor and control Shairport Sync over MQTT"
 license = "BSD-2-Clause"
 publish = false
+repository = "https://github.com/honkeandpastrami/shairport-sync-mqtt-client"
 
 [dependencies]
 anyhow = "1.0.105"
@@ -36,3 +37,34 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
+
+# The Debian package (packaging/build-deb). Its version comes from the release
+# tag, not from here (packaging/version).
+[package.metadata.deb]
+maintainer = "shairport-sync-mqtt-client maintainers <1747263+hgonzale@users.noreply.github.com>"
+copyright = "2026, Honke & Pastrami"
+license-file = ["LICENSE", "0"]
+section = "sound"
+priority = "optional"
+revision = ""
+# Static (musl): no shared libraries to depend on.
+depends = []
+extended-description = """\
+Follows a Shairport Sync AirPlay receiver over MQTT. Serves a live web page \
+with playback health and transport controls, republishes its state for \
+home automation, and has a small command line."""
+# Where cargo-deb looks for maintainer scripts; it generates the systemd ones.
+maintainer-scripts = "packaging/debian/"
+assets = [
+    ["target/release/shairport-sync-mqtt-client", "usr/bin/", "755"],
+    ["packaging/config.toml", "etc/shairport-sync-mqtt-client/config.toml", "644"],
+]
+conf-files = ["/etc/shairport-sync-mqtt-client/config.toml"]
+
+[package.metadata.deb.systemd-units]
+unit-scripts = "packaging/"
+unit-name = "shairport-sync-mqtt-client"
+enable = true
+start = true
+restart-after-upgrade = true
+stop-on-upgrade = false

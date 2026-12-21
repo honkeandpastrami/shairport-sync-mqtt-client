@@ -1,0 +1,29 @@
+# The workflows' actions are pinned to commit hashes, so nobody can swap the
+# code behind a tag; Dependabot proposes the new hashes. Every pull request is
+# labelled `release:patch` so merging it is a patch release (release.yml).
+# Weekly on Fridays, per ecosystem: one grouped pull request for the minor and
+# patch updates, and one pull request per major update. Dependabot security
+# updates (repository settings) open theirs as soon as GitHub raises an alert.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: friday
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    labels: [dependencies, "release:patch"]
+  # The Rust dependencies, within the ranges Cargo.toml allows.
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: friday
+    groups:
+      cargo:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    labels: [dependencies, "release:patch"]

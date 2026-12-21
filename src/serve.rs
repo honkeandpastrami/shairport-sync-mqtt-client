@@ -75,7 +75,7 @@ async fn serve(
     };
 
     tracing::info!(
-        version = env!("CARGO_PKG_VERSION"),
+        version = crate::VERSION,
         broker = %format!("{}:{}", config.mqtt.host, config.mqtt.port),
         topic = %config.mqtt.topic,
         "starting"

@@ -29,11 +29,7 @@ pub struct Ctx {
 impl Ctx {
     /// URL of an embedded asset, versioned for long caching.
     pub fn asset(&self, name: &str) -> String {
-        format!(
-            "{}/assets/{name}?v={}",
-            self.base,
-            env!("CARGO_PKG_VERSION")
-        )
+        format!("{}/assets/{name}?v={}", self.base, crate::VERSION)
     }
 }
 

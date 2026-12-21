@@ -9,7 +9,7 @@ use crate::config;
 pub const DEFAULT_URL: &str = "http://127.0.0.1:8088/airplay";
 
 #[derive(Debug, Parser)]
-#[command(version, about = "Monitor and control Shairport Sync over MQTT")]
+#[command(version = crate::VERSION, about = "Monitor and control Shairport Sync over MQTT")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Command>,

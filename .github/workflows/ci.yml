@@ -1,0 +1,79 @@
+# Every check, for a pull request, for it on top of main in the merge queue,
+# and again on main after the merge. `gate` passes only if nothing that ran
+# failed, and it's the one check the ruleset requires. Each job runs the same
+# `just` recipes or packaging scripts as a local checkout.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Format, lints, licenses, shell scripts, tests.
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: just,cargo-deny
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: just check
+
+  # The Debian package for each architecture, built as the release builds it,
+  # then installed and run on Debian 12 and 13 (armhf under qemu).
+  deb:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, armhf]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # packaging/version reads the tags.
+          fetch-depth: 0
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.1
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-zigbuild,cargo-deb
+      - name: Add the Rust targets
+        run: rustup target add x86_64-unknown-linux-musl armv7-unknown-linux-musleabihf
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.arch }}
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        if: matrix.arch == 'armhf'
+        with:
+          platforms: arm
+      - name: Build and smoke-test
+        run: |
+          deb=$(packaging/build-deb ${{ matrix.arch }})
+          for release in bookworm trixie; do
+              packaging/tests/deb-smoke.sh "$deb" "$release" "$(packaging/version)"
+          done
+
+  # The one required check: every job above succeeded. Runs even when one
+  # failed, so a failure blocks the merge instead of leaving the check missing.
+  gate:
+    if: always()
+    needs: [check, deb]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          OK: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+        run: test "$OK" = true
