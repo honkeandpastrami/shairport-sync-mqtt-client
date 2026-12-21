@@ -183,19 +183,11 @@ pub(super) fn span_text(secs: u64) -> String {
     }
 }
 
-fn window_text(secs: u64) -> String {
-    format!("Last {}", span_text(secs))
-}
-
 fn stats_label(ctx: &Ctx, s: &Snapshot) -> Html {
     let active = present(s).active;
     let text = match (active, s.last_stats) {
-        (true, Some(t)) => format!(
-            "{} · updated {}",
-            window_text(s.history_window_secs),
-            timefmt::relative(t, s.at, &ctx.tz)
-        ),
-        (true, None) => window_text(s.history_window_secs),
+        (true, Some(t)) => format!("Updated {}", timefmt::relative(t, s.at, &ctx.tz)),
+        (true, None) => "Waiting for statistics".to_string(),
         (false, Some(t)) => format!("Last known, at {}", timefmt::moment(t, s.at, &ctx.tz)),
         (false, None) => "No statistics yet".to_string(),
     };
@@ -398,7 +390,10 @@ fn stats(ctx: &Ctx, s: &Snapshot) -> Html {
     let dim = !p.active;
     html! {
         div #stats.stats.dim[dim] data-accent=(p.accent.as_str()) sse-swap="stats" hx-swap=(SWAP) {
-            (plot::plot(&s.history, s.history_window_secs))
+            div.plot-block {
+                span.label { "Sync error" }
+                (plot::plot(&s.history, s.history_window_secs))
+            }
             @if let (Some(f), Some(sm)) = (&s.figures, &s.smoothed) {
                 div.figures {
                     @for t in tiles(ctx, f, sm, s.now_playing.output_format.as_deref()) {

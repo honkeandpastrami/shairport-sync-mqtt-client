@@ -207,7 +207,7 @@ fn playing_clean() {
         status.contains("Audio clean")
             && status.contains("No dropouts, resyncs or underruns right now.")
     );
-    assert!(zone(Zone::StatsLabel, &s).contains("Last 10 min · updated 2 s ago"));
+    assert!(zone(Zone::StatsLabel, &s).contains("Updated 2 s ago"));
     let stats = zone(Zone::Stats, &s);
     for text in [
         "Sync error",

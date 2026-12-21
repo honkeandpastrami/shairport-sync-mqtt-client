@@ -231,7 +231,7 @@ pub fn page(ctx: &Ctx, title: &str, zones: &[(Zone, String)]) -> Html {
                         section.card.stats-card aria-label="Playback statistics" {
                             details.fold {
                                 summary.card-head {
-                                    h2 { "Sync error" }
+                                    h2 { "Statistics" }
                                     (zone(Zone::StatsLabel))
                                     span.chevron { (icons::chevron()) }
                                 }
