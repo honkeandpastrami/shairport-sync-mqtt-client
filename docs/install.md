@@ -1,8 +1,8 @@
 # Install
 
-The package runs on Debian 12 (bookworm) and 13 (trixie), on amd64 and armhf (Raspberry Pi 2, or a Pi 3/4 running a 32-bit OS). The binary is static, so it has no dependencies.
+Runs on Debian 12 (bookworm) and 13 (trixie), on amd64 and armhf (Raspberry Pi 2, or a Pi 3/4 with a 32-bit OS).
 
-You also need an MQTT broker and a Shairport Sync that publishes the status and statistics topics; [deployment.md](deployment.md) covers both. The service can be installed first: it keeps retrying the broker.
+Before you start, you need an MQTT broker and a Shairport Sync that publishes the status and statistics topics; [deployment.md](deployment.md) covers both. Installing this first is fine: the service keeps retrying the broker.
 
 ## 1. Add the apt repository
 
@@ -19,58 +19,48 @@ sudo apt update
 sudo apt install shairport-sync-mqtt-client
 ```
 
-This installs:
-
-| Path | What |
-|---|---|
-| `/usr/bin/shairport-sync-mqtt-client` | the service and the CLI |
-| `/etc/shairport-sync-mqtt-client/config.toml` | configuration; your edits survive upgrades |
-| `/usr/lib/systemd/system/shairport-sync-mqtt-client.service` | systemd unit, enabled and started on install |
-
-The service runs as a dynamic user. Its event log is `/var/lib/shairport-sync-mqtt-client/events.jsonl`.
+The service is enabled and started. It runs as an unprivileged dynamic user and keeps its event log in `/var/lib/shairport-sync-mqtt-client/`.
 
 ## 3. Configure
 
-The defaults expect a broker on localhost and Shairport Sync's default topic. Edit `/etc/shairport-sync-mqtt-client/config.toml` if yours differ; usually `mqtt.host`, `mqtt.topic` and `player.stats_interval` ([configuration.md](configuration.md)). Then:
+The defaults expect the broker on the same machine and Shairport Sync's default topic. If yours differ, edit `/etc/shairport-sync-mqtt-client/config.toml`; usually `mqtt.host`, `mqtt.topic` and `player.stats_interval` ([configuration.md](configuration.md)). Then:
 
 ```sh
 sudo systemctl restart shairport-sync-mqtt-client
 ```
 
-An invalid config stops the service at startup, and the log names the file and the key.
+A bad config stops the service, and the log names the key.
 
-The page listens on `127.0.0.1:8088` only. To open it from other devices, put nginx in front ([deployment.md](deployment.md#nginx)) or set `web.listen`; the app itself has no authentication.
+The page listens on `127.0.0.1:8088`, so only the machine itself can open it. To reach it from your phone, set `web.listen = "0.0.0.0:8088"`, or put nginx in front ([deployment.md](deployment.md#nginx)). The page has no login either way.
 
-## 4. Broker password (optional)
+## 4. Broker account
 
-Skip this unless your broker requires accounts. It's a one-time setup: the password is saved in a root-only file, and systemd hands it to the service on every start, with no login or prompt.
+Skip this if your broker accepts anonymous clients.
 
-Save the password (the first command waits for you to type it, then Ctrl-D, so it stays out of shell history), and register the file as a systemd credential:
+Set `mqtt.username` in the config. Store the password in a file only root can read; systemd passes it to the service each time it starts.
 
 ```sh
 sudo sh -c 'umask 077; cat > /etc/shairport-sync-mqtt-client/mqtt-password'
-sudo systemctl edit shairport-sync-mqtt-client
 ```
 
-Add these lines in the editor, save, then restart the service:
+Type the password, press Enter, then Ctrl-D. Then run `sudo systemctl edit shairport-sync-mqtt-client`, add:
 
 ```ini
 [Service]
 LoadCredential=mqtt-password:/etc/shairport-sync-mqtt-client/mqtt-password
 ```
 
-`mqtt.username` must be set in the config too. The credential wins over `mqtt.password_file`.
+and restart the service.
 
 ## Check it
 
 ```sh
-systemctl status shairport-sync-mqtt-client
-journalctl -u shairport-sync-mqtt-client -f
 shairport-sync-mqtt-client status
+journalctl -u shairport-sync-mqtt-client -f
 ```
 
-Set `Environment=RUST_LOG=debug` in a `systemctl edit` drop-in for more detail.
+For more detail in the log, add `Environment=RUST_LOG=debug` under `[Service]` with `systemctl edit`.
 
 ## Upgrade and remove
 
-`sudo apt upgrade` restarts the service with the new version. `sudo apt remove shairport-sync-mqtt-client` stops and removes it and keeps the config; `apt purge` deletes the config as well.
+`apt upgrade` restarts the service on the new version and keeps your config. `apt remove` stops and removes it; `apt purge` also deletes the config.

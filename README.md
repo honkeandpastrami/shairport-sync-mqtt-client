@@ -22,7 +22,7 @@ dev/sample-player.sh                    # in another terminal: fake a playing re
 
 ## Docs
 
-- [Install](docs/install.md): apt repository, service, broker password
+- [Install](docs/install.md): apt repository, service, broker account
 - [Configuration](docs/configuration.md): every key and its default
 - [Usage](docs/usage.md): web page, CLI, MQTT and HTTP interfaces
 - [Deployment](docs/deployment.md): Shairport Sync, Mosquitto, nginx and Homebridge setup

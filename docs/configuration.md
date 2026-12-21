@@ -10,7 +10,7 @@ One TOML file, `/etc/shairport-sync-mqtt-client/config.toml` by default (`serve 
 | `port` | `1883` | Broker port. Plain MQTT only; there is no TLS. |
 | `client_id` | `"shairport-sync-mqtt-client"` | Keep it fixed: the session is persistent, so the broker queues messages for this id while the service is down. |
 | `username` | unset | Broker username. Required if a password is given. |
-| `password_file` | unset | File holding the broker password, read at startup. The systemd credential `mqtt-password` takes precedence ([install.md](install.md#4-broker-password-optional)). |
+| `password_file` | unset | File holding the broker password, read at startup. The systemd credential `mqtt-password` takes precedence ([install.md](install.md#4-broker-account)). |
 | `topic` | `"shairport"` | Shairport Sync's `mqtt.topic`. The service subscribes to `<topic>/#`. |
 | `monitor_topic` | `"shairport-sync-mqtt-client"` | Prefix for the topics this service publishes ([usage.md](usage.md#mqtt)). Must not be inside `topic`. |
 

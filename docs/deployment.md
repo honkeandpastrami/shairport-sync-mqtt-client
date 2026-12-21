@@ -70,7 +70,7 @@ topic read shairport-sync-mqtt-client/#
 topic write shairport/remote
 ```
 
-Create each account with `sudo mosquitto_passwd /etc/mosquitto/passwd <user>` (add `-c` the first time to create the file), then restart Mosquitto. Set the matching `username`/`password` in Shairport Sync and Homebridge, and give this service its password as in [install.md](install.md#4-broker-password-optional).
+Create each account with `sudo mosquitto_passwd /etc/mosquitto/passwd <user>` (add `-c` the first time to create the file), then restart Mosquitto. Set the matching `username`/`password` in Shairport Sync and Homebridge, and give this service its password as in [install.md](install.md#4-broker-account).
 
 ## nginx
 
