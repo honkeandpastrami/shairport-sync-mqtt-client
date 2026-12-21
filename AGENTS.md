@@ -18,6 +18,7 @@ Read [docs/development.md](docs/development.md) for the layout, commands, CI and
 ## Tests
 
 - Every behaviour change comes with a test that fails without the change.
+- Unit tests live in a `tests.rs` beside their module, never inline: `foo.rs` declares `#[cfg(test)] mod tests;` and the tests go in `foo/tests.rs` (`mod.rs` uses the sibling `tests.rs`). Code scanning skips these files through `.github/codeql.yml`, and `just check` fails on an inline `mod tests {`.
 - Engine behaviour is tested by feeding the `Engine` messages and ticks on an injected clock, as in `src/engine/tests.rs`. Payload fixtures come from the examples in MQTT-RECEIVER.md.
 - Rendering is tested on the zone HTML: the expected text is present, and nothing forbidden (see UX) is.
 - Never skip, ignore or loosen a test to get green; fix the cause.

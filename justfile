@@ -11,6 +11,7 @@ check:
     cargo deny --locked check licenses bans sources
     shellcheck packaging/version packaging/release-version packaging/tag-release packaging/build-deb packaging/tests/deb-smoke.sh packaging/tests/release-version.sh dev/sample-player.sh
     packaging/tests/release-version.sh
+    ! grep -rn --include='*.rs' 'mod tests {' src
     cargo test --locked
 
 # Build the Debian package for one architecture (amd64 or armhf).
