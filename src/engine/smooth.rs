@@ -1,11 +1,13 @@
 //! Smoothed figures for the web page's tiles.
 //!
-//! Each 2 s window is short enough that whole frames and packets at its edges,
-//! and the moment a gauge happens to be read, make most figures jump. Rates
-//! are smoothed by averaging the counter differences behind them with an
-//! exponential moving average and dividing the averages: each window then
-//! counts in proportion to its own denominator. Extremes (buffer levels) are
-//! held instead: a new extreme shows at once, then fades back towards the
+//! A window spans `stats_interval` (2 s by default). At that length, whole
+//! frames and packets at its edges, and the moment a gauge happens to be read,
+//! make most figures jump. Rates are smoothed by averaging the counter
+//! differences behind them with an exponential moving average and dividing
+//! the averages. Each window then counts in proportion to its own
+//! denominator, and its weight follows its measured length, so any
+//! `stats_interval` and any gap in `seq` work. Extremes (buffer levels) are
+//! held instead. A new extreme shows at once, then fades back towards the
 //! current level, because averaging a minimum would hide the dip it is for.
 //!
 //! Sync error, sync window, faults and health stay on the raw window.
