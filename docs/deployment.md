@@ -95,33 +95,23 @@ The app has no authentication. Restrict access in nginx (`allow`/`deny` for your
 
 ## Homebridge
 
-With [homebridge-mqttthing](https://github.com/arachnetech/homebridge-mqttthing), a sensor that trips when the player is down or stalled, and a play/pause switch. These follow mqttthing's documented `apply` syntax but haven't been run against Homebridge; check both accessories after adding them.
+With [homebridge-easy-mqtt](https://github.com/mpatfield/homebridge-easy-mqtt), a sensor that trips when the player is down or stalled, and a play/pause switch. Easy MQTT is a platform plugin: add these to the `accessories` list of its `HomebridgeEasyMQTT` platform entry, or enter the same fields in its settings page. The text after `|` in a topic is a [value transformer](https://github.com/mpatfield/homebridge-easy-mqtt/wiki/Advanced-Topic-Notation#value-transformer). These haven't been run against Homebridge; check both accessories after adding them.
 
 ```json
 {
-    "accessory": "mqttthing",
-    "type": "occupancySensor",
-    "name": "AirPlay problem",
-    "url": "mqtt://localhost",
-    "topics": {
-        "getOccupancyDetected": {
-            "topic": "shairport-sync-mqtt-client/state",
-            "apply": "return (message == 'down' || message == 'stalled') ? 'true' : 'false';"
-        }
-    }
+    "info": { "name": "AirPlay problem", "type": "OccupancySensor" },
+    "mqtt": { "broker": "mqtt://localhost", "username": "homebridge", "password": "..." },
+    "topicGetOccupancyDetected": "shairport-sync-mqtt-client/state|value === 'down' || value === 'stalled'",
+    "valueOccupancyDetected": "true"
 },
 {
-    "accessory": "mqttthing",
-    "type": "switch",
-    "name": "AirPlay",
-    "url": "mqtt://localhost",
-    "integerValue": true,
-    "topics": {
-        "getOn": "shairport-sync-mqtt-client/playing",
-        "setOn": {
-            "topic": "shairport/remote",
-            "apply": "return message == '1' ? 'play' : 'pause';"
-        }
-    }
+    "info": { "name": "AirPlay", "type": "Switch" },
+    "mqtt": { "broker": "mqtt://localhost", "username": "homebridge", "password": "..." },
+    "topicGetOn": "shairport-sync-mqtt-client/playing",
+    "topicSetOn": "shairport/remote|value === 1 ? 'play' : 'pause'",
+    "valueOn": "1",
+    "valueOff": "0"
 }
 ```
+
+Leave out `username` and `password` without Mosquitto accounts.

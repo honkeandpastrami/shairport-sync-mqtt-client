@@ -1,5 +1,5 @@
 //! Republishes the monitor's verdict as retained MQTT messages, for
-//! consumers such as homebridge-mqttthing:
+//! consumers such as homebridge-easy-mqtt:
 //!
 //! - `<republish.topic>/state`: `unknown` | `down` | `stopped` | `stalled` | `playing` | `idle`
 //! - `<republish.topic>/health`: `clean` | `degraded` | `faulty` | `none`
