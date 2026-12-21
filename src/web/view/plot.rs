@@ -44,40 +44,37 @@ pub fn plot(points: &[Point], window_secs: u64) -> Html {
     let label = |v: f64| {
         let n = num::fixed(v.abs(), 0);
         if v > 0.0 {
-            format!("+{n} ms")
+            format!("{n} ms late")
         } else {
-            format!("\u{2212}{n} ms")
+            format!("{n} ms early")
         }
     };
     // Tick positions as a percentage of the height, for the HTML labels.
     let pct = |y: f64| format!("top: {:.2}%", y / H * 100.0);
     let (top, bottom) = (INSET, H - INSET);
     html! {
-        figure.plot-frame {
-            figcaption.plot-caption aria-hidden="true" { "Above 0, audio is late; below, early" }
-            div.plot-body {
-                div.plot-axis aria-hidden="true" {
-                    span style=(pct(top)) { (label(bound)) }
-                    span style=(pct(H / 2.0)) { "0" }
-                    span style=(pct(bottom)) { (label(-bound)) }
-                }
-                svg.plot role="img" aria-label=(summary(&values, window_secs)) width="100%" height="80"
-                    viewBox="0 0 320 80" preserveAspectRatio="none" {
-                    line.grid x1="0" y1=(top) x2="320" y2=(top) vector-effect="non-scaling-stroke" {}
-                    line.grid x1="0" y1=(bottom) x2="320" y2=(bottom) vector-effect="non-scaling-stroke" {}
-                    line.zero x1="0" y1="40" x2="320" y2="40" vector-effect="non-scaling-stroke" {}
-                    @for s in &segments {
-                        @if s.len() == 1 {
-                            polyline.series points=(format!("{} {}", s[0], s[0])) vector-effect="non-scaling-stroke" {}
-                        } @else {
-                            polyline.series points=(s.join(" ")) vector-effect="non-scaling-stroke" {}
-                        }
+        div.plot-body {
+            div.plot-axis aria-hidden="true" {
+                span style=(pct(top)) { (label(bound)) }
+                span style=(pct(H / 2.0)) { "0" }
+                span style=(pct(bottom)) { (label(-bound)) }
+            }
+            svg.plot role="img" aria-label=(summary(&values, window_secs)) width="100%" height="80"
+                viewBox="0 0 320 80" preserveAspectRatio="none" {
+                line.grid x1="0" y1=(top) x2="320" y2=(top) vector-effect="non-scaling-stroke" {}
+                line.grid x1="0" y1=(bottom) x2="320" y2=(bottom) vector-effect="non-scaling-stroke" {}
+                line.zero x1="0" y1="40" x2="320" y2="40" vector-effect="non-scaling-stroke" {}
+                @for s in &segments {
+                    @if s.len() == 1 {
+                        polyline.series points=(format!("{} {}", s[0], s[0])) vector-effect="non-scaling-stroke" {}
+                    } @else {
+                        polyline.series points=(s.join(" ")) vector-effect="non-scaling-stroke" {}
                     }
                 }
-                div.plot-x aria-hidden="true" {
-                    span { (span_text(window_secs)) " ago" }
-                    span { "now" }
-                }
+            }
+            div.plot-x aria-hidden="true" {
+                span { (span_text(window_secs)) " ago" }
+                span { "now" }
             }
         }
     }
@@ -134,7 +131,7 @@ mod tests {
         assert!(svg.contains("latest 0.0 ms, between \u{2212}1.0 and 1.0 ms"));
         assert!(svg.contains("over the last 10 minutes"));
         assert!(
-            svg.contains(">+2 ms</span>") && svg.contains(">0</span>"),
+            svg.contains(">2 ms late</span>") && svg.contains(">0</span>"),
             "{svg}"
         );
         assert!(svg.contains("10 min ago"), "{svg}");
@@ -157,7 +154,7 @@ mod tests {
         // 11 ms rounds up to a ±20 ms bound: 11 ms is 19.8 units above the centre.
         assert!(svg.contains(r#"points="319.5,20.2 320.0,59.8""#), "{svg}");
         assert!(
-            svg.contains(">+20 ms</span>") && svg.contains(">\u{2212}20 ms</span>"),
+            svg.contains(">20 ms late</span>") && svg.contains(">20 ms early</span>"),
             "{svg}"
         );
     }
