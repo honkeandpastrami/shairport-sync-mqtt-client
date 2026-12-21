@@ -190,7 +190,7 @@ fn status(s: &Snapshot) -> Html {
 }
 
 /// "10 min", "30 s".
-fn span_text(secs: u64) -> String {
+pub(super) fn span_text(secs: u64) -> String {
     if secs >= 60 {
         format!("{} min", secs / 60)
     } else {

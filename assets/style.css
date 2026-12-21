@@ -205,7 +205,16 @@ label.cover:has(input:focus-visible) { outline: 2px solid var(--text); outline-o
 
 .stats { display: flex; flex-direction: column; gap: 16px; }
 
-.plot { display: block; }
+.plot-body { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; }
+.plot-x { grid-column: 2; display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); }
+.plot-axis {
+  height: 80px;
+  font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; text-align: right;
+}
+/* Zero-height rows keep the column as wide as the longest label; `top` places each. */
+.plot-axis span { display: block; position: relative; height: 0; line-height: 1; transform: translateY(-.5em); white-space: nowrap; }
+.plot { display: block; min-width: 0; }
+.plot .grid { stroke: rgba(255,255,255,.08); vector-effect: non-scaling-stroke; }
 .plot .zero { stroke: rgba(255,255,255,.14); stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
 .plot .series {
   fill: none;
