@@ -9,7 +9,8 @@ check:
     cargo fmt --check
     cargo clippy --locked --all-targets -- -D warnings
     cargo deny --locked check licenses bans sources
-    shellcheck packaging/version packaging/release-version packaging/build-deb packaging/tests/deb-smoke.sh dev/sample-player.sh
+    shellcheck packaging/version packaging/release-version packaging/build-deb packaging/tests/deb-smoke.sh packaging/tests/release-version.sh dev/sample-player.sh
+    packaging/tests/release-version.sh
     cargo test --locked
 
 # Build the Debian package for one architecture (amd64 or armhf).
