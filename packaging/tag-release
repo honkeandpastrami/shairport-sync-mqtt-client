@@ -1,0 +1,20 @@
+#!/bin/sh
+# tag-release: tag HEAD vVERSION in this checkout, unless it already is, and
+# check that packaging/version now says VERSION. Doesn't push the tag.
+#
+#   packaging/tag-release VERSION
+#
+# The release workflow runs it in each job, so every build reads the release
+# version from the tag (packaging/version); only the last job pushes it.
+
+set -eu
+
+version=${1:?usage: $0 VERSION}
+cd "$(dirname "$0")/.."
+if [ -z "$(git tag --points-at HEAD --list "v$version")" ]; then
+    git -c user.name="github-actions[bot]" \
+        -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+        tag -a "v$version" -m "v$version"
+fi
+test "$(packaging/version)" = "$version" ||
+    { echo "packaging/version says $(packaging/version), not $version" >&2; exit 1; }
