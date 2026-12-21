@@ -48,7 +48,7 @@ impl Zone {
     }
 }
 
-const SWAP: &str = "outerHTML transition:true";
+const SWAP: &str = "outerHTML";
 
 pub fn render(zone: Zone, ctx: &Ctx, s: &Snapshot) -> Html {
     match zone {
