@@ -11,8 +11,7 @@ use serde::Deserialize;
 /// Default location of the configuration file, as installed by the package.
 pub const DEFAULT_PATH: &str = "/etc/shairport-sync-mqtt-client/config.toml";
 
-/// Default HTTP port. Unassigned in the IANA registry and not a common
-/// default of other self-hosted services (docs/configuration.md).
+/// Default HTTP port, picked to stay clear of other services' defaults.
 pub const DEFAULT_PORT: u16 = 8497;
 
 /// Name of the systemd credential holding the MQTT password

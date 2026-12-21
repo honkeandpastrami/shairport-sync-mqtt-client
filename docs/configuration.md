@@ -41,7 +41,7 @@ Stall detection ("playing, but no statistics for 3 intervals") uses the `stats_i
 
 | Key | Default | Meaning |
 |---|---|---|
-| `listen` | `"127.0.0.1:8497"` | Address the HTTP server binds to. The app has no authentication; keep it on localhost behind a reverse proxy. Port 8497 is unassigned in the [IANA registry](https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.xhtml?search=8497) and clear of common self-hosted defaults such as 8080, 8088, 8096 and 8123. |
+| `listen` | `"127.0.0.1:8497"` | Address the HTTP server binds to. The app has no authentication; keep it on localhost behind a reverse proxy. Port 8497 was picked to stay clear of other services' defaults, such as 8080, 8088, 8096 and 8123. |
 | `base_path` | `"/airplay"` | URL prefix for every route. Empty, or starts with `/` and has no trailing `/`. |
 
 ## `[history]`
