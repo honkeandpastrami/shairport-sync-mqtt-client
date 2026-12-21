@@ -4,7 +4,7 @@ This is the specification for a program that monitors Shairport Sync over MQTT (
 
 Shairport Sync publishes states, counters and instantaneous values. The receiver computes rates and averages from the differences between messages.
 
-For MQTT setup, see [MQTT.md](MQTT.md).
+For MQTT setup, see [MQTT.md](https://github.com/mikebrady/shairport-sync/blob/master/MQTT.md).
 
 ## 1. Configuration
 
@@ -41,7 +41,7 @@ All other topics in section 2 are published whenever MQTT is enabled.
 
 "On connect" means every time Shairport Sync connects to the broker, including reconnections.
 
-`active` is the AirPlay session state, see [MQTT.md](MQTT.md#overall-active-states). `playing` is 1 while audio is being played.
+`active` is the AirPlay session state, see [MQTT.md](https://github.com/mikebrady/shairport-sync/blob/master/MQTT.md#overall-active-states). `playing` is 1 while audio is being played.
 
 The last five topics are also sent as `ssnc` metadata, so they appear on the metadata pipe (with `metadata.enabled`) and, with `publish_raw`, at `<topic>/ssnc/<code>`:
 
@@ -306,7 +306,7 @@ First match wins:
 
 When `status` is not `online`, ignore the other topics: their retained values may predate a failure.
 
-Audio is clean over a window when: state is PLAYING, `clock_status` is `ok` (AirPlay 2), `device_state` is `playing` (if published), volume is not muted (`volume` in [MQTT.md](MQTT.md)), and all audible faults are 0.
+Audio is clean over a window when: state is PLAYING, `clock_status` is `ok` (AirPlay 2), `device_state` is `playing` (if published), volume is not muted (`volume` in [MQTT.md](https://github.com/mikebrady/shairport-sync/blob/master/MQTT.md)), and all audible faults are 0.
 
 ### 5.3 Restarts and crashes
 

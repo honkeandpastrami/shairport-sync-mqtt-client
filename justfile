@@ -9,14 +9,13 @@ check:
     cargo fmt --check
     cargo clippy --locked --all-targets -- -D warnings
     cargo deny --locked check licenses bans sources
-    shellcheck packaging/version packaging/release-version packaging/build-deb packaging/tests/deb-smoke.sh
+    shellcheck packaging/version packaging/release-version packaging/build-deb packaging/tests/deb-smoke.sh dev/sample-player.sh
     cargo test --locked
 
 # Build the Debian package for one architecture (amd64 or armhf).
 deb arch:
     packaging/build-deb {{arch}}
 
-# Build the package for one architecture and install it on a Debian release
-# (bookworm or trixie) in a container. armhf needs qemu-user with binfmt_misc.
+# Build a package and install and run it on Debian (bookworm or trixie) in a container.
 deb-smoke arch release:
     packaging/tests/deb-smoke.sh "$(packaging/build-deb {{arch}})" {{release}} "$(packaging/version)"
