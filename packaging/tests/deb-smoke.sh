@@ -3,9 +3,13 @@
 #
 #   packaging/tests/deb-smoke.sh DEB bookworm|trixie [VERSION]
 #
-# Installs the package with apt next to mosquitto, checks its files and
-# version, runs the service against that broker until /healthz answers 200,
-# then purges it. An armhf package needs qemu-user registered with binfmt_misc.
+# Installs the package with dpkg, checks its files and version, runs the
+# service until /healthz answers 200, then purges it. The package has no
+# dependencies, so the container needs no apt: the broker runs in a separate
+# container (eclipse-mosquitto, native), and both share the host's network.
+# That keeps the slow part, apt under qemu, out of the armhf test.
+# An armhf package needs qemu-user registered with binfmt_misc.
+# Uses ports 1883 and 8088 on the host.
 # Uses docker unless CONTAINER is set (e.g. CONTAINER=podman).
 
 set -eu
@@ -20,11 +24,13 @@ case $deb in
     *) echo "not an amd64 or armhf package: $deb" >&2; exit 2 ;;
 esac
 
+broker=$($run run -d --rm --network host docker.io/library/eclipse-mosquitto:2)
+trap '$run stop -t 1 "$broker" > /dev/null' EXIT
+
 # shellcheck disable=SC2016 # the script runs in the container
-$run run --rm --platform "$platform" -e VERSION="$version" \
-    -v "$deb:/tmp/$(basename "$deb"):ro" "docker.io/library/debian:$release" sh -euc '
-    apt-get update -q
-    apt-get install -yq --no-install-recommends curl mosquitto /tmp/*.deb
+$run run --rm --network host --platform "$platform" -e VERSION="$version" \
+    -v "$deb:/tmp/$(basename "$deb"):ro" "docker.io/library/debian:$release" bash -euc '
+    dpkg -i /tmp/*.deb
     name=shairport-sync-mqtt-client
     test -x /usr/bin/$name
     test -f /usr/lib/systemd/system/$name.service || test -f /lib/systemd/system/$name.service
@@ -35,11 +41,18 @@ $run run --rm --platform "$platform" -e VERSION="$version" \
         test "$($name --version)" = "$name $VERSION"
     fi
 
-    mosquitto -d
+    # No curl in the image: ask with bash'"'"'s /dev/tcp.
+    healthz() {
+        exec 3<> /dev/tcp/127.0.0.1/8088 || return 1
+        printf "GET /airplay/healthz HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3
+        read -r status <&3
+        exec 3<&-
+        case $status in "HTTP/1."?" 200 "*) ;; *) return 1 ;; esac
+    }
     printf "[events]\npath = \"/tmp/events.jsonl\"\n" > /tmp/config.toml
     $name serve --config /tmp/config.toml &
     for _ in $(seq 60); do
-        if curl -fsS http://127.0.0.1:8088/airplay/healthz; then
+        if healthz 2> /dev/null; then
             ok=1
             break
         fi
@@ -48,6 +61,6 @@ $run run --rm --platform "$platform" -e VERSION="$version" \
     kill $!
     test "${ok:-}" = 1
 
-    apt-get purge -yq $name
+    dpkg --purge $name
     test ! -e /usr/bin/$name
 '
