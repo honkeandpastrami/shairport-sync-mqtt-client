@@ -17,8 +17,8 @@ mqtt =
 {
 	enabled = "yes";
 	hostname = "hub.example.com";
-	username = "receiver";
-	password = "...";
+//	username = "receiver";      // only with Mosquitto accounts
+//	password = "...";
 	topic = "shairport";         // = mqtt.topic here
 	publish_parsed = "yes";      // title, artist, album, volume, playing
 	publish_retain = "yes";      // required
@@ -30,20 +30,30 @@ mqtt =
 
 ## Mosquitto
 
-The service needs a persistent broker, so retained state survives a broker restart. In `/etc/mosquitto/conf.d/local.conf`:
+The receiver reaches the broker over the network, so Mosquitto needs a network listener. Since Mosquitto 2.0, a network listener refuses clients without an account unless you allow anonymous access. Retained state must also survive a broker restart, so turn on persistence.
+
+The minimal setup is for a LAN where you trust every device. In `/etc/mosquitto/conf.d/local.conf`:
 
 ```
 persistence true
 listener 1883
+allow_anonymous true
+```
+
+### Optional: accounts and ACL
+
+Each layer covers something different:
+
+- **Accounts** (`password_file`) keep out clients without a password.
+- **The ACL** (`acl_file`) limits what each logged-in client can do. Without it, any client, for example a buggy Homebridge plugin or one whose password leaked, can publish a fake retained `shairport/status`, overwrite this service's state, or send remote commands.
+- **Neither encrypts traffic.** Anyone who can sniff the LAN sees messages and passwords; that would need TLS, which this service doesn't support.
+
+Replace `allow_anonymous true` with:
+
+```
 password_file /etc/mosquitto/passwd
 acl_file /etc/mosquitto/acl
 ```
-
-The broker listens on the network so the receiver can reach it, which also exposes it to the rest of the LAN. Each layer covers something different:
-
-- **Passwords** (`password_file`) keep out clients without an account.
-- **The ACL** (`acl_file`, optional) limits what each logged-in client can do. Without it, any client, for example a buggy Homebridge plugin or one whose password leaked, can publish a fake retained `shairport/status`, overwrite this service's state, or send remote commands.
-- **Neither encrypts traffic.** Anyone who can sniff the LAN sees messages and passwords; that would need TLS, which this service doesn't support.
 
 `/etc/mosquitto/acl`, one user per client:
 
@@ -61,7 +71,7 @@ topic read shairport-sync-mqtt-client/#
 topic write shairport/remote
 ```
 
-Add each user with `sudo mosquitto_passwd /etc/mosquitto/passwd <user>` and restart Mosquitto. Give this service its password as in [install.md](install.md#4-broker-password-optional).
+Create each account with `sudo mosquitto_passwd /etc/mosquitto/passwd <user>` (add `-c` the first time to create the file), then restart Mosquitto. Set the matching `username`/`password` in Shairport Sync and Homebridge, and give this service its password as in [install.md](install.md#4-broker-password-optional).
 
 ## nginx
 
@@ -94,8 +104,6 @@ With [homebridge-mqttthing](https://github.com/arachnetech/homebridge-mqttthing)
     "type": "occupancySensor",
     "name": "AirPlay problem",
     "url": "mqtt://localhost",
-    "username": "homebridge",
-    "password": "...",
     "topics": {
         "getOccupancyDetected": {
             "topic": "shairport-sync-mqtt-client/state",
@@ -108,8 +116,6 @@ With [homebridge-mqttthing](https://github.com/arachnetech/homebridge-mqttthing)
     "type": "switch",
     "name": "AirPlay",
     "url": "mqtt://localhost",
-    "username": "homebridge",
-    "password": "...",
     "integerValue": true,
     "topics": {
         "getOn": "shairport-sync-mqtt-client/playing",
