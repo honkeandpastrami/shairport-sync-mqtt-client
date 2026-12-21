@@ -89,13 +89,20 @@ pub fn present(s: &Snapshot) -> Presentation {
                 }
                 None => (Accent::Green, "Playing".into(), String::new()),
             };
-            Presentation { pill: "Playing", accent, head, body, controls_disabled: false, active: true }
+            Presentation {
+                pill: "Playing",
+                accent,
+                head,
+                body,
+                controls_disabled: false,
+                active: true,
+            }
         }
         PlayerState::Stalled => Presentation {
             pill: "Stalled",
             accent: Accent::Amber,
             head: health.map_or_else(|| "No statistics".into(), |h| h.reason.clone()),
-            body: "Still playing, but shairport-sync stopped reporting. It may be hung or the output is blocked.".into(),
+            body: String::new(),
             controls_disabled: false,
             active: true,
         },
@@ -107,13 +114,7 @@ pub fn present(s: &Snapshot) -> Presentation {
             "shairport-sync was stopped cleanly.",
             true,
         ),
-        PlayerState::Down => Presentation {
-            body: format!(
-                "{} went away without a clean disconnect: a crash, power loss or network failure. Controls return when it is back.",
-                s.player
-            ),
-            ..p("Down", Accent::Red, "Connection lost", "", true)
-        },
+        PlayerState::Down => p("Down", Accent::Red, "Connection lost", "", true),
         PlayerState::Unknown if s.broker_connected => p(
             "Unknown",
             Accent::Neutral,
@@ -131,7 +132,8 @@ pub fn present(s: &Snapshot) -> Presentation {
     }
 }
 
-/// One sentence explaining a health verdict while playing.
+/// The figure behind a health verdict while playing, if there is one.
+/// Facts only: the head already names the problem.
 fn explain(s: &Snapshot, cause: Cause) -> String {
     let f = s.figures.as_ref();
     match cause {
@@ -141,25 +143,22 @@ fn explain(s: &Snapshot, cause: Cause) -> String {
                 .as_deref()
                 .unwrap_or("unknown")
                 .replace('_', " ");
-            format!("The AirPlay 2 timing clock is \"{status}\". Audio plays only when it is ok.")
+            format!("The AirPlay 2 timing clock is \"{status}\".")
         }
-        Cause::DeviceBusy => "Another program holds the output device.".into(),
         Cause::BufferLow => match f.and_then(|f| f.min_dac_queue_ms) {
             Some(ms) => format!(
-                "The output device's buffer fell to {} ms. Close to empty, audio breaks up.",
+                "The output device's buffer fell to {} ms.",
                 num::fixed(ms, 0)
             ),
-            None => "The output device's buffer is close to empty.".into(),
+            None => String::new(),
         },
         Cause::SyncErrorHigh => match f.and_then(|f| f.avg_sync_error_ms) {
             Some(ms) => format!(
                 "Playback is {} ms away from its target time.",
                 num::fixed(ms.abs(), 1)
             ),
-            None => "Playback is far from its target time.".into(),
+            None => String::new(),
         },
-        Cause::Muted => "The sender has muted the volume.".into(),
-        Cause::DeviceNotPlaying => "The output device reports that it is not playing.".into(),
         Cause::Dropouts => match f {
             Some(f) if f.faults.total() > 0 => format!(
                 "{} in the last {} s.",
@@ -169,7 +168,11 @@ fn explain(s: &Snapshot, cause: Cause) -> String {
             _ => "Audible faults in the latest statistics.".into(),
         },
         Cause::Clean => "No dropouts, resyncs or underruns right now.".into(),
-        Cause::ConnectionLost | Cause::Stalled => String::new(),
+        Cause::DeviceBusy
+        | Cause::Muted
+        | Cause::DeviceNotPlaying
+        | Cause::ConnectionLost
+        | Cause::Stalled => String::new(),
     }
 }
 
