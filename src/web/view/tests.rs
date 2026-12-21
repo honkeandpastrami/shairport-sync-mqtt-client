@@ -184,6 +184,11 @@ fn playing_clean() {
     let s = playing();
     let html = page_html(&s);
     assert_clean(&html);
+    assert_eq!(
+        html.matches(r#"<details class="fold">"#).count(),
+        2,
+        "stats and events start folded"
+    );
     let title = zone(Zone::Title, &s);
     assert!(title.contains(r#"data-accent="green""#));
     assert!(title.contains("Living room") && title.contains(">Playing<"));

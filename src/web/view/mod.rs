@@ -226,16 +226,26 @@ pub fn page(ctx: &Ctx, title: &str, zones: &[(Zone, String)]) -> Html {
                             (zone(Zone::Action))
                             (zone(Zone::Status))
                         }
+                        // Folded at first. The zones inside are swapped, the
+                        // <details> is not, so it stays as the user left it.
                         section.card.stats-card aria-label="Playback statistics" {
-                            div.card-head {
-                                h2 { "Sync error" }
-                                (zone(Zone::StatsLabel))
+                            details.fold {
+                                summary.card-head {
+                                    h2 { "Sync error" }
+                                    (zone(Zone::StatsLabel))
+                                    span.chevron { (icons::chevron()) }
+                                }
+                                div.fold-body { (zone(Zone::Stats)) }
                             }
-                            (zone(Zone::Stats))
                         }
                         section.card.events-card aria-label="Recent events" {
-                            h2 { "Recent events" }
-                            (zone(Zone::Events))
+                            details.fold {
+                                summary.card-head {
+                                    h2 { "Recent events" }
+                                    span.chevron { (icons::chevron()) }
+                                }
+                                div.fold-body { (zone(Zone::Events)) }
+                            }
                         }
                     }
                 }

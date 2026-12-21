@@ -31,6 +31,14 @@ pub fn stop() -> Html {
     icon(20, r#"<rect x="5" y="5" width="14" height="14" rx="2"/>"#)
 }
 
+/// Fold marker of a foldable card. Points down, turned when open.
+pub fn chevron() -> Html {
+    icon(
+        20,
+        r#"<path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/>"#,
+    )
+}
+
 /// Placeholder when there is no cover.
 pub fn note() -> Html {
     icon(
