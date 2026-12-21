@@ -25,6 +25,6 @@ dev/sample-player.sh                    # in another terminal: fake a playing re
 - [Install](docs/install.md): apt repository, service, broker account
 - [Configuration](docs/configuration.md): every key and its default
 - [Usage](docs/usage.md): web page, CLI, MQTT and HTTP interfaces
-- [Deployment](docs/deployment.md): Shairport Sync, Mosquitto, nginx and Homebridge setup
+- [Deployment](docs/deployment.md): Shairport Sync, Mosquitto and nginx setup
 - [Development](docs/development.md): layout, packaging, CI and releases
 - [AGENTS.md](AGENTS.md): rules for AI assistants working on this repo

@@ -1,6 +1,6 @@
 # Deployment
 
-A typical setup: Shairport Sync on the AirPlay receiver, and Mosquitto, nginx, Homebridge and this service on an always-on machine. The examples use `receiver` and `hub.example.com` as placeholder names, and the default topics `shairport` and `shairport-sync-mqtt-client`.
+A typical setup: Shairport Sync on the AirPlay receiver, and Mosquitto, nginx and this service on an always-on machine. The examples use `receiver` and `hub.example.com` as placeholder names, and the default topics `shairport` and `shairport-sync-mqtt-client`.
 
 ## Shairport Sync
 
@@ -44,7 +44,7 @@ allow_anonymous true
 Each layer covers something different:
 
 - **Accounts** (`password_file`) keep out clients without a password.
-- **The ACL** (`acl_file`) limits what each logged-in client can do. Without it, any client, for example a buggy Homebridge plugin or one whose password leaked, can publish a fake retained `shairport/status`, overwrite this service's state, or send remote commands.
+- **The ACL** (`acl_file`) limits what each logged-in client can do. Without it, any client, for example a buggy one or one whose password leaked, can publish a fake retained `shairport/status`, overwrite this service's state, or send remote commands.
 - **Neither encrypts traffic.** Anyone who can sniff the LAN sees messages and passwords; that would need TLS, which this service doesn't support.
 
 Replace `allow_anonymous true` with:
@@ -64,13 +64,9 @@ user shairport-sync-mqtt-client
 topic read shairport/#
 topic write shairport/remote
 topic readwrite shairport-sync-mqtt-client/#
-
-user homebridge
-topic read shairport-sync-mqtt-client/#
-topic write shairport/remote
 ```
 
-Create each account with `sudo mosquitto_passwd /etc/mosquitto/passwd <user>` (add `-c` the first time to create the file), then restart Mosquitto. Set the matching `username`/`password` in Shairport Sync and Homebridge, and give this service its password as in [install.md](install.md#4-broker-account).
+Create each account with `sudo mosquitto_passwd /etc/mosquitto/passwd <user>` (add `-c` the first time to create the file), then restart Mosquitto. Set the matching `username`/`password` in Shairport Sync, and give this service its password as in [install.md](install.md#4-broker-account).
 
 ## nginx
 
@@ -92,26 +88,3 @@ location = /airplay/sse {
 ```
 
 The app has no authentication. Restrict access in nginx (`allow`/`deny` for your LAN, or `auth_basic`).
-
-## Homebridge
-
-With [homebridge-easy-mqtt](https://github.com/mpatfield/homebridge-easy-mqtt), a sensor that trips when the player is down or stalled, and a play/pause switch. Easy MQTT is a platform plugin: add these to the `accessories` list of its `HomebridgeEasyMQTT` platform entry, or enter the same fields in its settings page. The text after `|` in a topic is a [value transformer](https://github.com/mpatfield/homebridge-easy-mqtt/wiki/Advanced-Topic-Notation#value-transformer). These haven't been run against Homebridge; check both accessories after adding them.
-
-```json
-{
-    "info": { "name": "AirPlay problem", "type": "OccupancySensor" },
-    "mqtt": { "broker": "mqtt://localhost", "username": "homebridge", "password": "..." },
-    "topicGetOccupancyDetected": "shairport-sync-mqtt-client/state|value === 'down' || value === 'stalled'",
-    "valueOccupancyDetected": "true"
-},
-{
-    "info": { "name": "AirPlay", "type": "Switch" },
-    "mqtt": { "broker": "mqtt://localhost", "username": "homebridge", "password": "..." },
-    "topicGetOn": "shairport-sync-mqtt-client/playing",
-    "topicSetOn": "shairport/remote|value === 1 ? 'play' : 'pause'",
-    "valueOn": "1",
-    "valueOff": "0"
-}
-```
-
-Leave out `username` and `password` without Mosquitto accounts.
