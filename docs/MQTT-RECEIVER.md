@@ -41,7 +41,7 @@ All other topics in section 2 are published whenever MQTT is enabled.
 
 "On connect" means every time Shairport Sync connects to the broker, including reconnections.
 
-`active` is the AirPlay session state, see [MQTT.md](MQTT.md#overall-active-states). `playing` is 1 while audio is being played. An AirPlay 2 pause sets it to 0 and a resume back to 1, without ending the play session.
+`active` is the AirPlay session state, see [MQTT.md](MQTT.md#overall-active-states). `playing` is 1 while audio is being played. An AirPlay 2 pause or the end of the queue sets it to 0, and a resume back to 1, without ending the play session.
 
 The last five topics are also sent as `ssnc` metadata, so they appear on the metadata pipe (with `metadata.enabled`) and, with `publish_raw`, at `<topic>/ssnc/<code>`:
 
