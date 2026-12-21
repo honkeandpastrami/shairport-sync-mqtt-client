@@ -266,10 +266,8 @@ fn playing_faulty_is_red() {
         health(Level::Faulty, Cause::DeviceBusy, "Output device busy"),
     );
     let status = zone(Zone::Status, &s);
-    assert!(
-        status.contains(r#"data-accent="red""#)
-            && status.contains("Another program holds the output device.")
-    );
+    assert!(status.contains(r#"data-accent="red""#) && status.contains("Output device busy"));
+    assert!(!status.contains("status-body"), "{status}");
 }
 
 #[test]
@@ -295,7 +293,7 @@ fn stalled() {
     let status = zone(Zone::Status, &s);
     assert!(status.contains(r#"data-accent="amber""#));
     assert!(status.contains("No statistics for 9 s"));
-    assert!(status.contains("Still playing, but shairport-sync stopped reporting."));
+    assert!(!status.contains("status-body"), "{status}");
     assert!(!zone(Zone::Action, &s).contains("disabled"));
     assert_clean(&page_html(&s));
 }
@@ -342,7 +340,7 @@ fn down() {
     assert!(title.contains("Last seen 20:54 · 3 min ago"));
     let status = zone(Zone::Status, &s);
     assert!(status.contains("Connection lost"));
-    assert!(status.contains("Living room went away without a clean disconnect"));
+    assert!(!status.contains("status-body"), "{status}");
     assert_eq!(zone(Zone::Action, &s).matches("disabled").count(), 4);
     let stats = zone(Zone::Stats, &s);
     assert!(stats.contains("class=\"stats dim\"") && stats.contains("Version 5.8.3-dev"));
