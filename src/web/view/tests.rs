@@ -405,7 +405,9 @@ fn page_shell() {
             z.name()
         );
     }
-    assert!(html.contains(r#"hx-swap="outerHTML transition:true""#));
+    // No view transitions: on iOS Safari they tear the page while scrolling.
+    assert!(html.contains(r#"hx-swap="outerHTML""#));
+    assert!(!html.contains("transition:true"));
     assert!(html.contains("viewport-fit=cover"));
     assert!(
         html.contains(
