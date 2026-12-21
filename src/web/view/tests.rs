@@ -191,8 +191,9 @@ fn playing_clean() {
     assert!(title.contains("Test iPhone · AirPlay 2 Buffered"));
     let action = zone(Zone::Action, &s);
     assert!(action.contains("Now playing"));
-    assert!(action.contains("AAC 48 kHz to S32_LE 48 kHz · ALSA"));
-    assert!(action.contains("Artist · Album"));
+    assert!(action.contains(r#"<p class="track-format">AAC 48 kHz</p>"#));
+    assert!(!action.contains("S32_LE") && !action.contains("ALSA"));
+    assert!(action.contains(r#"<p class="track-sub">Artist</p><p class="track-sub">Album</p>"#));
     assert!(action.contains(r#"aria-label="Pause""#) && action.contains("/airplay/cmd/pause"));
     assert!(!action.contains("disabled"));
     assert!(action.contains(r#"src="/airplay/cover?h=0123456789abcdef""#));
@@ -214,6 +215,7 @@ fn playing_clean() {
         "0.4\u{2013}1.6",
         "MB",
         "48,000.3",
+        r#"S32_LE <span class="unit">48 kHz</span>"#,
         "Clock ok",
         "ALSA playing",
         "Version 5.8.3-dev",

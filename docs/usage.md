@@ -17,7 +17,8 @@
 | Min DAC queue | Low | Audio waiting in the output device. Near 0 means close to an underrun. Marked below `health.min_dac_queue_ms_warn`. |
 | Buffer | Low/high | Packets received and waiting to be played. |
 | AP2 buffer | Low/high | AirPlay 2 buffered audio waiting to be decoded. Buffered streams only. |
-| Output rate, Corrected rate | Average | Frames per second the output device plays, by the raw and by the NTP-disciplined clock. Compare with the output rate in the format line. |
+| Output format | Latest | Sample format and rate Shairport Sync sends to the output device. The card under the track shows the source format. |
+| Output rate, Corrected rate | Average | Frames per second the output device plays, by the raw and by the NTP-disciplined clock. Compare with the rate in Output format. |
 | Received rate | Average | Source frames per second received. Below the source rate means loss. Classic and Realtime only. |
 | Input bitrate | Average | Compressed audio received. |
 | Silence | Average | Share of output that was inserted silence: start of play, gaps and missing packets. |

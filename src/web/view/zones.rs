@@ -112,25 +112,6 @@ fn action(ctx: &Ctx, s: &Snapshot) -> Html {
         (false, true) => "Was playing",
         (false, false) => "Nothing playing",
     };
-    let artist_album: Vec<&str> = [np.artist.as_deref(), np.album.as_deref()]
-        .into_iter()
-        .flatten()
-        .collect();
-    let format_line = {
-        let conversion: Vec<&str> = [np.source_format.as_deref(), np.output_format.as_deref()]
-            .into_iter()
-            .flatten()
-            .collect();
-        let backend = s.instance.as_ref().map(|i| i.backend.to_uppercase());
-        [
-            Some(conversion.join(" to ")).filter(|c| !c.is_empty()),
-            backend,
-        ]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" · ")
-    };
     let cmd = |action: &str| format!("{}/cmd/{action}", ctx.base);
     let (toggle_action, toggle_label) = if p.active {
         ("pause", "Pause")
@@ -155,11 +136,14 @@ fn action(ctx: &Ctx, s: &Snapshot) -> Html {
                     } @else {
                         p.track-title.missing { "No track information" }
                     }
-                    @if !artist_album.is_empty() {
-                        p.track-sub { (artist_album.join(" · ")) }
+                    @if let Some(a) = &np.artist {
+                        p.track-sub { (a) }
                     }
-                    @if !format_line.is_empty() {
-                        p.track-format { (format_line) }
+                    @if let Some(a) = &np.album {
+                        p.track-sub { (a) }
+                    }
+                    @if let Some(f) = &np.source_format {
+                        p.track-format { (f) }
                     }
                 }
             }
@@ -220,17 +204,23 @@ fn stats_label(ctx: &Ctx, s: &Snapshot) -> Html {
     }
 }
 
-struct Tile {
+struct Tile<'a> {
     label: &'static str,
     value: String,
-    unit: &'static str,
+    unit: &'a str,
     warn: bool,
 }
 
 /// Sync error and sync window are already averages over hundreds of
 /// measurements, so they show the latest window, as the plot and the health
-/// verdict do. The rest show the smoothed figures.
-fn tiles(ctx: &Ctx, f: &Figures, sm: &Smoothed) -> Vec<Tile> {
+/// verdict do. The rest show the smoothed figures. The output format comes
+/// from the session, e.g. "S32_LE 48 kHz", shown as value and unit.
+fn tiles<'a>(
+    ctx: &Ctx,
+    f: &Figures,
+    sm: &Smoothed,
+    output_format: Option<&'a str>,
+) -> Vec<Tile<'a>> {
     let t = &ctx.thresholds;
     let tile = |label, value: Option<String>, unit, warn| {
         value.map(|value| Tile {
@@ -292,6 +282,15 @@ fn tiles(ctx: &Ctx, f: &Figures, sm: &Smoothed) -> Vec<Tile> {
                     warn: false,
                 }
             }),
+        output_format.map(|of| {
+            let (value, unit) = of.split_once(' ').unwrap_or((of, ""));
+            Tile {
+                label: "Output format",
+                value: value.to_string(),
+                unit,
+                warn: false,
+            }
+        }),
         tile(
             "Output rate",
             sm.output_fps_raw.map(|v| num::fixed(v, 1)),
@@ -407,7 +406,7 @@ fn stats(ctx: &Ctx, s: &Snapshot) -> Html {
             (plot::plot(&s.history, s.history_window_secs))
             @if let (Some(f), Some(sm)) = (&s.figures, &s.smoothed) {
                 div.figures {
-                    @for t in tiles(ctx, f, sm) {
+                    @for t in tiles(ctx, f, sm, s.now_playing.output_format.as_deref()) {
                         div.figure {
                             span.label { (t.label) }
                             span.value.warn[t.warn] {
