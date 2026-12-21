@@ -19,7 +19,7 @@
 | Jitter corrections | Average | Frames inserted plus deleted, minus Drift, in ppm: corrections that cancel out. Near 0 is normal. Higher means noisy timing, often an output device that reports its delay coarsely. |
 | Silence | Average | Share of output that was inserted silence: start of play, gaps and missing packets. |
 | DAC rate | Average | Frames per second the output device plays, timed by the NTP-disciplined clock. Compare with the rate in DAC format. |
-| Min DAC queue | Low | Audio waiting in the output device. Near 0 means close to an underrun. Marked below `health.min_dac_queue_ms_warn`. |
+| DAC queue | Low/high | Audio waiting in the output device. A low near 0 means close to an underrun. Marked when the low is below `health.min_dac_queue_ms_warn`. |
 | DAC format | Latest | Sample format and rate Shairport Sync sends to the output device. The card under the track shows the source format. |
 
 The fault chips count the latest window. "Dropouts in 10 min" sums them over the plot's span.

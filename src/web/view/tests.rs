@@ -55,6 +55,7 @@ fn figures() -> Figures {
         },
         min_dac_queue_frames: Some(5568),
         min_dac_queue_ms: Some(116.0),
+        max_dac_queue_ms: Some(118.0),
         min_buffer_packets: Some(200),
         max_buffer_packets: Some(220),
         ap2_buffer_bytes: Some(1_600_000),
@@ -74,6 +75,7 @@ fn smoothed() -> Smoothed {
         max_input_kbit_s: Some(270.0),
         silence_fraction: Some(0.0),
         min_dac_queue_ms: Some(104.0),
+        max_dac_queue_ms: Some(120.0),
         min_buffer_packets: Some(190.0),
         max_buffer_packets: Some(230.0),
         min_ap2_buffer_bytes: Some(400_000.0),
@@ -212,8 +214,8 @@ fn playing_clean() {
     for text in [
         "Sync error",
         "0.4",
-        "Min DAC queue",
-        "104",
+        "DAC queue",
+        "104\u{2013}120",
         "190\u{2013}230",
         "AP2 buffer",
         "0.4\u{2013}1.6",
@@ -286,7 +288,7 @@ fn thresholds_color_figures() {
     s.figures.as_mut().unwrap().avg_sync_error_ms = Some(-6.8);
     let stats = zone(Zone::Stats, &s);
     assert!(
-        stats.contains(r#"<span class="value warn">9 <span class="unit">ms</span>"#),
+        stats.contains(r#"<span class="value warn">9–120 <span class="unit">ms</span>"#),
         "{stats}"
     );
     assert!(stats.contains("\u{2212}6.8"));

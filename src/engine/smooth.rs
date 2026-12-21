@@ -88,6 +88,7 @@ pub struct Smoothed {
     pub max_input_kbit_s: Option<f64>,
     pub silence_fraction: Option<f64>,
     pub min_dac_queue_ms: Option<f64>,
+    pub max_dac_queue_ms: Option<f64>,
     pub min_buffer_packets: Option<f64>,
     pub max_buffer_packets: Option<f64>,
     pub min_ap2_buffer_bytes: Option<f64>,
@@ -105,6 +106,7 @@ pub struct Smoother {
     max_input_rate: Hold,
     silence: Ratio,
     min_dac_queue_ms: Hold,
+    max_dac_queue_ms: Hold,
     min_buffer: Hold,
     max_buffer: Hold,
     min_ap2_buffer: Hold,
@@ -132,6 +134,7 @@ impl Smoother {
             self.max_input_rate.max(dt, f.input_kbit_s);
             self.silence.push(dt, i.silence_frames, i.frames_sent);
             self.min_dac_queue_ms.min(dt, f.min_dac_queue_ms);
+            self.max_dac_queue_ms.max(dt, f.max_dac_queue_ms);
             self.min_buffer
                 .min(dt, f.min_buffer_packets.map(|n| n as f64));
             self.max_buffer
@@ -157,6 +160,7 @@ impl Smoother {
             max_input_kbit_s: self.max_input_rate.value,
             silence_fraction: self.silence.value(),
             min_dac_queue_ms: self.min_dac_queue_ms.value,
+            max_dac_queue_ms: self.max_dac_queue_ms.value,
             min_buffer_packets: self.min_buffer.value,
             max_buffer_packets: self.max_buffer.value,
             min_ap2_buffer_bytes: self.min_ap2_buffer.value,

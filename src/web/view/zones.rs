@@ -293,8 +293,8 @@ fn tiles<'a>(
             false,
         ),
         tile(
-            "Min DAC queue",
-            sm.min_dac_queue_ms.map(|v| num::fixed(v, 0)),
+            "DAC queue",
+            range(sm.min_dac_queue_ms, sm.max_dac_queue_ms),
             "ms",
             sm.min_dac_queue_ms
                 .is_some_and(|v| v < t.min_dac_queue_ms_warn),
