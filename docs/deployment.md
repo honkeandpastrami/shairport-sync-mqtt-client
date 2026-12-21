@@ -32,25 +32,40 @@ mqtt =
 
 The receiver reaches the broker over the network, so Mosquitto needs a network listener. Since Mosquitto 2.0, a network listener refuses clients without an account unless you allow anonymous access. Retained state must survive a broker restart: Debian's `/etc/mosquitto/mosquitto.conf` already sets `persistence true`; keep it.
 
-The minimal setup is for a LAN where you trust every device. In `/etc/mosquitto/conf.d/local.conf`:
+Pick how much to lock it down:
+
+| Setup | Use when | Leaves open |
+| --- | --- | --- |
+| Anonymous | you trust every device on the LAN | any device can read and publish anything |
+| Accounts | some devices on the LAN aren't trusted | any logged-in client can publish anywhere |
+| Accounts + ACL | other apps with their own accounts share the broker | nothing outside each client's own topics |
+
+None of them encrypts traffic: anyone who can sniff the LAN sees messages and passwords. That needs TLS, which this service doesn't support.
+
+### Anonymous
+
+In `/etc/mosquitto/conf.d/local.conf`:
 
 ```
 listener 1883
 allow_anonymous true
 ```
 
-### Optional: accounts and ACL
+### Accounts
 
-Each layer covers something different:
-
-- **Accounts** (`password_file`) keep out clients without a password.
-- **The ACL** (`acl_file`) limits what each logged-in client can do. Without it, any client, for example a buggy one or one whose password leaked, can publish a fake retained `shairport/status`, overwrite this service's state, or send remote commands.
-- **Neither encrypts traffic.** Anyone who can sniff the LAN sees messages and passwords; that would need TLS, which this service doesn't support.
-
-Replace `allow_anonymous true` with:
+Instead of `allow_anonymous true`:
 
 ```
 password_file /etc/mosquitto/passwd
+```
+
+Create each account with `sudo mosquitto_passwd /etc/mosquitto/passwd <user>` (add `-c` the first time to create the file), then restart Mosquitto. Set the matching `username`/`password` in Shairport Sync, and give this service its password as in [install.md](install.md#4-broker-account).
+
+### ACL
+
+Without an ACL, any logged-in client can publish anywhere, for example a fake retained `shairport/status` or a remote command. To limit each client to its own topics, also add:
+
+```
 acl_file /etc/mosquitto/acl
 ```
 
@@ -66,7 +81,7 @@ topic write shairport/remote
 topic readwrite shairport-sync-mqtt-client/#
 ```
 
-Create each account with `sudo mosquitto_passwd /etc/mosquitto/passwd <user>` (add `-c` the first time to create the file), then restart Mosquitto. Set the matching `username`/`password` in Shairport Sync, and give this service its password as in [install.md](install.md#4-broker-account).
+Then restart Mosquitto. Once an ACL exists, every other app on the broker needs its own entries too.
 
 ## nginx
 
