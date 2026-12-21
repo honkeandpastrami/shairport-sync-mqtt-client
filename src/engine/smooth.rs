@@ -6,7 +6,7 @@
 //! differences behind them with an exponential moving average and dividing
 //! the averages. Each window then counts in proportion to its own
 //! denominator, and its weight follows its measured length, so any
-//! `stats_interval` and any gap in `seq` work. Extremes (buffer levels) are
+//! `stats_interval` and any gap in `seq` work. Extremes (buffer levels, input bitrate) are
 //! held instead. A new extreme shows at once, then fades back towards the
 //! current level, because averaging a minimum would hide the dip it is for.
 //!
@@ -86,7 +86,8 @@ pub struct Smoothed {
     pub output_fps_raw: Option<f64>,
     pub output_fps_corrected: Option<f64>,
     pub received_fps: Option<f64>,
-    pub input_kbit_s: Option<f64>,
+    pub min_input_kbit_s: Option<f64>,
+    pub max_input_kbit_s: Option<f64>,
     pub silence_fraction: Option<f64>,
     pub min_dac_queue_ms: Option<f64>,
     pub min_buffer_packets: Option<f64>,
@@ -104,7 +105,8 @@ pub struct Smoother {
     output_fps_raw: Ratio,
     output_fps_corrected: Ratio,
     received_fps: Ratio,
-    input_rate: Ratio,
+    min_input_rate: Hold,
+    max_input_rate: Hold,
     silence: Ratio,
     min_dac_queue_ms: Hold,
     min_buffer: Hold,
@@ -132,7 +134,8 @@ impl Smoother {
             self.output_fps_corrected
                 .push(dt, i.dac_frames, i.dac_corrected_us);
             self.received_fps.push(dt, i.rx_frames, i.t_us);
-            self.input_rate.push(dt, i.rx_bytes, i.t_us);
+            self.min_input_rate.min(dt, f.input_kbit_s);
+            self.max_input_rate.max(dt, f.input_kbit_s);
             self.silence.push(dt, i.silence_frames, i.frames_sent);
             self.min_dac_queue_ms.min(dt, f.min_dac_queue_ms);
             self.min_buffer
@@ -158,7 +161,8 @@ impl Smoother {
             output_fps_raw: per_second(&self.output_fps_raw),
             output_fps_corrected: per_second(&self.output_fps_corrected),
             received_fps: per_second(&self.received_fps),
-            input_kbit_s: self.input_rate.value().map(|v| v * 8.0 * 1e3),
+            min_input_kbit_s: self.min_input_rate.value,
+            max_input_kbit_s: self.max_input_rate.value,
             silence_fraction: self.silence.value(),
             min_dac_queue_ms: self.min_dac_queue_ms.value,
             min_buffer_packets: self.min_buffer.value,

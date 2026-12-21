@@ -20,7 +20,7 @@
 | Output format | Latest | Sample format and rate Shairport Sync sends to the output device. The card under the track shows the source format. |
 | Output rate, Corrected rate | Average | Frames per second the output device plays, by the raw and by the NTP-disciplined clock. Compare with the rate in Output format. |
 | Received rate | Average | Source frames per second received. Below the source rate means loss. Classic and Realtime only. |
-| Input bitrate | Average | Compressed audio received. |
+| Input bitrate | Low/high | Compressed audio received. |
 | Silence | Average | Share of output that was inserted silence: start of play, gaps and missing packets. |
 
 The fault chips count the latest window. "Dropouts in 10 min" sums them over the plot's span.

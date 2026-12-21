@@ -33,7 +33,8 @@ fn first_window_is_the_raw_figure() {
     close(s.net_correction_ppm, 20.0 / 96_000.0 * 1e6, 1e-9);
     close(s.output_fps_raw, 48_000.0, 1e-9);
     close(s.received_fps, 44_100.0, 1e-9);
-    close(s.input_kbit_s, 256.0, 1e-9);
+    close(s.min_input_kbit_s, 256.0, 1e-9);
+    close(s.max_input_kbit_s, 256.0, 1e-9);
     close(s.min_dac_queue_ms, 100.0, 1e-9);
 }
 

@@ -311,7 +311,7 @@ fn tiles<'a>(
         ),
         tile(
             "Input bitrate",
-            sm.input_kbit_s.map(|v| num::fixed(v, 0)),
+            range(sm.min_input_kbit_s, sm.max_input_kbit_s),
             "kbit/s",
             false,
         ),
