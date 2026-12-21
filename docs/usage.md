@@ -10,6 +10,7 @@
 
 | Figure | Over | What it tells you |
 |---|---|---|
+| DAC rate | Average | Frames per second the output device plays, timed by the NTP-disciplined clock. Compare with the rate in DAC format. |
 | Sync error | Latest | How far playback is from its target time. Shairport Sync corrects beyond ±2 ms by default (`drift_tolerance_in_seconds`). Marked above `health.sync_error_ms_warn`. |
 | Sync window | Latest | Spread of recent sync measurements. A large value means jittery timing, often an output device that reports its delay coarsely. |
 | Net corrections | Average | Frames inserted minus deleted, in ppm. Steady, it is the clock difference between the sender and the output device. |
@@ -17,10 +18,9 @@
 | Min DAC queue | Low | Audio waiting in the output device. Near 0 means close to an underrun. Marked below `health.min_dac_queue_ms_warn`. |
 | Buffer | Low/high | Packets received and waiting to be played. |
 | AP2 buffer | Low/high | AirPlay 2 buffered audio waiting to be decoded. Buffered streams only. |
-| Output format | Latest | Sample format and rate Shairport Sync sends to the output device. The card under the track shows the source format. |
 | Input bitrate | Low/high | Compressed audio received. |
 | Silence | Average | Share of output that was inserted silence: start of play, gaps and missing packets. |
-| DAC rate | Average | Frames per second the output device plays, timed by the NTP-disciplined clock. Compare with the rate in Output format. |
+| DAC format | Latest | Sample format and rate Shairport Sync sends to the output device. The card under the track shows the source format. |
 
 The fault chips count the latest window. "Dropouts in 10 min" sums them over the plot's span.
 

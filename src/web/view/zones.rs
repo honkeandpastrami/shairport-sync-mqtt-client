@@ -234,6 +234,12 @@ fn tiles<'a>(
         |lo: Option<f64>, hi: Option<f64>| lo.zip(hi).map(|(lo, hi)| num::range(lo, hi, 1.0, 0));
     [
         tile(
+            "DAC rate",
+            sm.output_fps_corrected.map(|v| num::fixed(v, 1)),
+            "fps",
+            false,
+        ),
+        tile(
             "Sync error",
             f.avg_sync_error_ms.map(|v| num::fixed(v, 1)),
             "ms",
@@ -282,15 +288,6 @@ fn tiles<'a>(
                     warn: false,
                 }
             }),
-        output_format.map(|of| {
-            let (value, unit) = of.split_once(' ').unwrap_or((of, ""));
-            Tile {
-                label: "Output format",
-                value: value.to_string(),
-                unit,
-                warn: false,
-            }
-        }),
         tile(
             "Input bitrate",
             range(sm.min_input_kbit_s, sm.max_input_kbit_s),
@@ -303,12 +300,15 @@ fn tiles<'a>(
             "%",
             false,
         ),
-        tile(
-            "DAC rate",
-            sm.output_fps_corrected.map(|v| num::fixed(v, 1)),
-            "fps",
-            false,
-        ),
+        output_format.map(|of| {
+            let (value, unit) = of.split_once(' ').unwrap_or((of, ""));
+            Tile {
+                label: "DAC format",
+                value: value.to_string(),
+                unit,
+                warn: false,
+            }
+        }),
     ]
     .into_iter()
     .flatten()
