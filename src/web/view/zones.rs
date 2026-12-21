@@ -10,6 +10,7 @@ use maud::{Html, html};
 
 use super::{Ctx, icons, num, plot, present, timefmt};
 use crate::engine::events::Severity;
+use crate::engine::smooth::Smoothed;
 use crate::engine::window::Figures;
 use crate::model::DeviceState;
 use crate::snapshot::Snapshot;
@@ -226,7 +227,10 @@ struct Tile {
     warn: bool,
 }
 
-fn tiles(ctx: &Ctx, f: &Figures) -> Vec<Tile> {
+/// Sync error and sync window are already averages over hundreds of
+/// measurements, so they show the latest window, as the plot and the health
+/// verdict do. The rest show the smoothed figures.
+fn tiles(ctx: &Ctx, f: &Figures, sm: &Smoothed) -> Vec<Tile> {
     let t = &ctx.thresholds;
     let tile = |label, value: Option<String>, unit, warn| {
         value.map(|value| Tile {
@@ -236,6 +240,8 @@ fn tiles(ctx: &Ctx, f: &Figures) -> Vec<Tile> {
             warn,
         })
     };
+    let range =
+        |lo: Option<f64>, hi: Option<f64>| lo.zip(hi).map(|(lo, hi)| num::range(lo, hi, 1.0, 0));
     [
         tile(
             "Sync error",
@@ -252,73 +258,67 @@ fn tiles(ctx: &Ctx, f: &Figures) -> Vec<Tile> {
         ),
         tile(
             "Net corrections",
-            f.net_correction_ppm.map(|v| num::fixed(v, 0)),
+            sm.net_correction_ppm.map(|v| num::fixed(v, 0)),
             "ppm",
             false,
         ),
         tile(
             "All corrections",
-            f.all_correction_ppm.map(|v| num::fixed(v, 0)),
+            sm.all_correction_ppm.map(|v| num::fixed(v, 0)),
             "ppm",
             false,
         ),
         tile(
             "Min DAC queue",
-            f.min_dac_queue_ms.map(|v| num::fixed(v, 0)),
+            sm.min_dac_queue_ms.map(|v| num::fixed(v, 0)),
             "ms",
-            f.min_dac_queue_ms
+            sm.min_dac_queue_ms
                 .is_some_and(|v| v < t.min_dac_queue_ms_warn),
         ),
         tile(
             "Buffer",
-            f.min_buffer_packets
-                .zip(f.max_buffer_packets)
-                .map(|(lo, hi)| {
-                    format!(
-                        "{}\u{2013}{}",
-                        num::fixed(lo as f64, 0),
-                        num::fixed(hi as f64, 0)
-                    )
-                }),
+            range(sm.min_buffer_packets, sm.max_buffer_packets),
             "packets",
             false,
         ),
-        f.ap2_buffer_bytes.map(|b| {
-            let (value, unit) = num::bytes(b);
-            Tile {
-                label: "AP2 buffer",
-                value,
-                unit,
-                warn: false,
-            }
-        }),
+        sm.min_ap2_buffer_bytes
+            .zip(sm.max_ap2_buffer_bytes)
+            .map(|(lo, hi)| {
+                let (value, unit) = num::bytes(lo, hi);
+                Tile {
+                    label: "AP2 buffer",
+                    value,
+                    unit,
+                    warn: false,
+                }
+            }),
         tile(
             "Output rate",
-            f.output_fps_raw.map(|v| num::fixed(v, 1)),
+            sm.output_fps_raw.map(|v| num::fixed(v, 1)),
             "fps",
             false,
         ),
         tile(
             "Corrected rate",
-            f.output_fps_corrected.map(|v| num::fixed(v, 1)),
+            sm.output_fps_corrected.map(|v| num::fixed(v, 1)),
             "fps",
             false,
         ),
         tile(
             "Received rate",
-            f.received_fps.map(|v| num::fixed(v, 1)),
+            sm.received_fps.map(|v| num::fixed(v, 0)),
             "fps",
             false,
         ),
         tile(
             "Input bitrate",
-            f.input_kbit_s.map(|v| num::fixed(v, 0)),
+            sm.input_kbit_s.map(|v| num::fixed(v, 0)),
             "kbit/s",
             false,
         ),
         tile(
             "Silence",
-            f.silence_fraction.map(|v| num::fixed(v * 100.0, 1)),
+            sm.silence_fraction.map(|v| num::fixed(v * 100.0, 1)),
             "%",
             false,
         ),
@@ -405,9 +405,9 @@ fn stats(ctx: &Ctx, s: &Snapshot) -> Html {
     html! {
         div #stats.stats.dim[dim] data-accent=(p.accent.as_str()) sse-swap="stats" hx-swap=(SWAP) {
             (plot::plot(&s.history, s.history_window_secs))
-            @if let Some(f) = &s.figures {
+            @if let (Some(f), Some(sm)) = (&s.figures, &s.smoothed) {
                 div.figures {
-                    @for t in tiles(ctx, f) {
+                    @for t in tiles(ctx, f, sm) {
                         div.figure {
                             span.label { (t.label) }
                             span.value.warn[t.warn] {

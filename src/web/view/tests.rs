@@ -10,6 +10,7 @@ use super::*;
 use crate::engine::events::{Event, Kind};
 use crate::engine::health::{Cause, Health};
 use crate::engine::history::Point;
+use crate::engine::smooth::Smoothed;
 use crate::engine::window::{Faults, Figures};
 use crate::model::{DeviceState, StreamType};
 use crate::snapshot::{Cover, InstanceInfo, NowPlaying};
@@ -59,6 +60,25 @@ fn figures() -> Figures {
         ap2_buffer_bytes: Some(1_600_000),
         output_rate: 48000,
         source_rate: 48000,
+        increments: Default::default(),
+    }
+}
+
+/// Differs from the raw window where a test needs to tell them apart.
+fn smoothed() -> Smoothed {
+    Smoothed {
+        net_correction_ppm: Some(3.0),
+        all_correction_ppm: Some(12.0),
+        output_fps_raw: Some(48_000.3),
+        output_fps_corrected: Some(47_999.9),
+        received_fps: None,
+        input_kbit_s: Some(256.0),
+        silence_fraction: Some(0.0),
+        min_dac_queue_ms: Some(104.0),
+        min_buffer_packets: Some(190.0),
+        max_buffer_packets: Some(230.0),
+        min_ap2_buffer_bytes: Some(400_000.0),
+        max_ap2_buffer_bytes: Some(1_600_000.0),
     }
 }
 
@@ -101,6 +121,7 @@ pub fn playing() -> Snapshot {
         clock_status: Some("ok".into()),
         device_state: Some(DeviceState::Playing),
         figures: Some(figures()),
+        smoothed: Some(smoothed()),
         history_faults: 0,
         history_window_secs: 600,
         history: (0..10)
@@ -187,11 +208,12 @@ fn playing_clean() {
         "Sync error",
         "0.4",
         "Min DAC queue",
-        "116",
+        "104",
+        "190\u{2013}230",
         "AP2 buffer",
-        "1.6",
+        "0.4\u{2013}1.6",
         "MB",
-        "48,000.1",
+        "48,000.3",
         "Clock ok",
         "ALSA playing",
         "Version 5.8.3-dev",
@@ -202,6 +224,10 @@ fn playing_clean() {
     assert!(
         !stats.contains("Received rate"),
         "absent figures are hidden"
+    );
+    assert!(
+        !stats.contains("48,000.1") && !stats.contains("116"),
+        "tiles show the smoothed figures, not the latest window"
     );
     assert!(!stats.contains("class=\"stats dim\""));
     let events = zone(Zone::Events, &s);
@@ -249,9 +275,8 @@ fn playing_faulty_is_red() {
 #[test]
 fn thresholds_color_figures() {
     let mut s = playing();
-    let f = s.figures.as_mut().unwrap();
-    f.min_dac_queue_ms = Some(9.0);
-    f.avg_sync_error_ms = Some(-6.8);
+    s.smoothed.as_mut().unwrap().min_dac_queue_ms = Some(9.0);
+    s.figures.as_mut().unwrap().avg_sync_error_ms = Some(-6.8);
     let stats = zone(Zone::Stats, &s);
     assert!(
         stats.contains(r#"<span class="value warn">9 <span class="unit">ms</span>"#),
@@ -348,6 +373,7 @@ fn empty_start() {
         clock_status: None,
         device_state: None,
         figures: None,
+        smoothed: None,
         history: vec![],
         events: vec![],
         last_seen: None,

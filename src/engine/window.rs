@@ -80,6 +80,27 @@ pub struct Figures {
     pub ap2_buffer_bytes: Option<u64>,
     pub output_rate: u32,
     pub source_rate: u32,
+    /// The counter differences behind the figures, for smoothing.
+    #[serde(skip)]
+    pub increments: Increments,
+}
+
+/// Counter differences over one window, as floats. A field is `None` when an
+/// input is null or the figure it feeds is not valid for this window.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Increments {
+    pub t_us: Option<f64>,
+    pub frames_sent: Option<f64>,
+    pub frames_inserted: Option<f64>,
+    pub frames_deleted: Option<f64>,
+    pub silence_frames: Option<f64>,
+    /// Classic and Realtime only.
+    pub rx_frames: Option<f64>,
+    pub rx_bytes: Option<f64>,
+    /// Only when Output FPS is valid for the window.
+    pub dac_frames: Option<f64>,
+    pub dac_raw_us: Option<f64>,
+    pub dac_corrected_us: Option<f64>,
 }
 
 /// Holds the baseline and produces figures for each comparable message.
@@ -160,9 +181,23 @@ fn compute(a: &Stats, b: &Stats, formats: &Formats) -> Figures {
     let output_fps = |dt_us: Option<u64>| ratio(d_dac? as f64, dt_us? as f64).map(|r| r * 1e6);
 
     let per_second = |count: Option<u64>| ratio(count? as f64, d_t_us? as f64).map(|r| r * 1e6);
-    let received_fps = match stream_type {
-        StreamType::Classic | StreamType::Realtime => per_second(d(ai.rx_frames, bi.rx_frames)),
+
+    let as_f64 = |x: Option<u64>| x.map(|x| x as f64);
+    let d_rx_frames = match stream_type {
+        StreamType::Classic | StreamType::Realtime => d(ai.rx_frames, bi.rx_frames),
         StreamType::Buffered => None,
+    };
+    let increments = Increments {
+        t_us: as_f64(d_t_us),
+        frames_sent: as_f64(d_sent),
+        frames_inserted: as_f64(d_inserted),
+        frames_deleted: as_f64(d_deleted),
+        silence_frames: as_f64(d(ap.silence_frames, bp.silence_frames)),
+        rx_frames: as_f64(d_rx_frames),
+        rx_bytes: as_f64(d(ai.rx_bytes, bi.rx_bytes)),
+        dac_frames: as_f64(d_dac),
+        dac_raw_us: as_f64(d(ao.dac_raw_us, bo.dac_raw_us)),
+        dac_corrected_us: as_f64(d(ao.dac_corrected_us, bo.dac_corrected_us)),
     };
 
     let min_dac_queue_frames = ao
@@ -180,7 +215,7 @@ fn compute(a: &Stats, b: &Stats, formats: &Formats) -> Figures {
         all_correction_ppm: corrections(|ins, del| ins + del),
         output_fps_raw: output_fps(d(ao.dac_raw_us, bo.dac_raw_us)),
         output_fps_corrected: output_fps(d(ao.dac_corrected_us, bo.dac_corrected_us)),
-        received_fps,
+        received_fps: per_second(d_rx_frames),
         input_kbit_s: per_second(d(ai.rx_bytes, bi.rx_bytes)).map(|bytes| bytes * 8.0 / 1000.0),
         silence_fraction: d(ap.silence_frames, bp.silence_frames)
             .zip(d_sent)
@@ -212,6 +247,7 @@ fn compute(a: &Stats, b: &Stats, formats: &Formats) -> Figures {
         },
         output_rate,
         source_rate,
+        increments,
     }
 }
 

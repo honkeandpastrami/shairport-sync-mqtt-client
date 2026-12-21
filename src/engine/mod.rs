@@ -9,6 +9,7 @@ pub mod history;
 pub mod msg;
 pub mod restarts;
 pub mod sessions;
+pub mod smooth;
 pub mod state;
 pub mod window;
 
@@ -25,6 +26,7 @@ use history::{History, Point};
 use msg::Msg;
 use restarts::{Observation, RestartTracker};
 use sessions::SessionStore;
+use smooth::{Smoothed, Smoother};
 use state::{PlayerState, StateInputs};
 use window::{Figures, WindowTracker};
 
@@ -114,6 +116,8 @@ pub struct Engine {
     stats_session: Option<String>,
     windows: WindowTracker,
     figures: Option<Figures>,
+    smoother: Smoother,
+    smoothed: Option<Smoothed>,
 
     last_stats_at: Option<Instant>,
     last_stats_wall: Option<SystemTime>,
@@ -152,6 +156,8 @@ impl Engine {
             stats_session: None,
             windows: WindowTracker::default(),
             figures: None,
+            smoother: Smoother::default(),
+            smoothed: None,
             last_stats_at: None,
             last_stats_wall: None,
             last_seen_wall: None,
@@ -250,6 +256,7 @@ impl Engine {
         if self.restarts.is_new_instance(&i.instance) {
             self.history.clear();
             self.windows.reset();
+            self.smoother.reset();
         }
         if let Some(obs) = self.restarts.on_instance(&i.instance, now.mono) {
             out.push(self.observation(obs, now));
@@ -298,6 +305,7 @@ impl Engine {
             return;
         };
         let faults = figures.faults;
+        self.smoothed = Some(self.smoother.push(&figures));
         self.figures = Some(figures);
         let level = self.health(now).map(|h| h.level);
         self.history.push(Point {
@@ -477,6 +485,7 @@ impl Engine {
             clock_status: self.clock.as_ref().filter(|_| online).map(|c| c.0.clone()),
             device_state: self.device.filter(|_| online),
             figures: self.figures.clone(),
+            smoothed: self.smoothed.clone(),
             history_faults: self.history.faults(),
             history_window_secs: self.settings.history_window.as_secs(),
             history: self.history.points().cloned().collect(),
