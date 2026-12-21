@@ -232,44 +232,17 @@ fn tiles<'a>(
     };
     let range =
         |lo: Option<f64>, hi: Option<f64>| lo.zip(hi).map(|(lo, hi)| num::range(lo, hi, 1.0, 0));
+    let jitter = sm
+        .net_correction_ppm
+        .zip(sm.all_correction_ppm)
+        .map(|(net, all)| (all - net.abs()).max(0.0));
     [
+        // Input
         tile(
-            "DAC rate",
-            sm.output_fps_corrected.map(|v| num::fixed(v, 1)),
-            "fps",
+            "Input bitrate",
+            range(sm.min_input_kbit_s, sm.max_input_kbit_s),
+            "kbit/s",
             false,
-        ),
-        tile(
-            "Sync error",
-            f.avg_sync_error_ms.map(|v| num::fixed(v, 1)),
-            "ms",
-            f.avg_sync_error_ms
-                .is_some_and(|v| v.abs() > t.sync_error_ms_warn),
-        ),
-        tile(
-            "Sync window",
-            f.sync_window_ms.map(|v| num::fixed(v, 1)),
-            "ms",
-            false,
-        ),
-        tile(
-            "Net corrections",
-            sm.net_correction_ppm.map(|v| num::fixed(v, 0)),
-            "ppm",
-            false,
-        ),
-        tile(
-            "All corrections",
-            sm.all_correction_ppm.map(|v| num::fixed(v, 0)),
-            "ppm",
-            false,
-        ),
-        tile(
-            "Min DAC queue",
-            sm.min_dac_queue_ms.map(|v| num::fixed(v, 0)),
-            "ms",
-            sm.min_dac_queue_ms
-                .is_some_and(|v| v < t.min_dac_queue_ms_warn),
         ),
         tile(
             "Buffer",
@@ -288,10 +261,30 @@ fn tiles<'a>(
                     warn: false,
                 }
             }),
+        // Processing
         tile(
-            "Input bitrate",
-            range(sm.min_input_kbit_s, sm.max_input_kbit_s),
-            "kbit/s",
+            "Sync error",
+            f.avg_sync_error_ms.map(|v| num::fixed(v, 1)),
+            "ms",
+            f.avg_sync_error_ms
+                .is_some_and(|v| v.abs() > t.sync_error_ms_warn),
+        ),
+        tile(
+            "Sync window",
+            f.sync_window_ms.map(|v| num::fixed(v, 1)),
+            "ms",
+            false,
+        ),
+        tile(
+            "Drift",
+            sm.net_correction_ppm.map(|v| num::fixed(v, 0)),
+            "ppm",
+            false,
+        ),
+        tile(
+            "Jitter corrections",
+            jitter.map(|v| num::fixed(v, 0)),
+            "ppm",
             false,
         ),
         tile(
@@ -299,6 +292,20 @@ fn tiles<'a>(
             sm.silence_fraction.map(|v| num::fixed(v * 100.0, 1)),
             "%",
             false,
+        ),
+        // Output
+        tile(
+            "DAC rate",
+            sm.output_fps_corrected.map(|v| num::fixed(v, 1)),
+            "fps",
+            false,
+        ),
+        tile(
+            "Min DAC queue",
+            sm.min_dac_queue_ms.map(|v| num::fixed(v, 0)),
+            "ms",
+            sm.min_dac_queue_ms
+                .is_some_and(|v| v < t.min_dac_queue_ms_warn),
         ),
         output_format.map(|of| {
             let (value, unit) = of.split_once(' ').unwrap_or((of, ""));

@@ -216,6 +216,8 @@ fn playing_clean() {
         "48,000.3",
         r#"S32_LE <span class="unit">48 kHz</span>"#,
         "240\u{2013}270",
+        "Drift",
+        "Jitter corrections",
         "Clock ok",
         "ALSA playing",
         "Version 5.8.3-dev",
