@@ -30,7 +30,7 @@ mqtt =
 
 ## Mosquitto
 
-The receiver reaches the broker over the network, so Mosquitto needs a network listener. Since Mosquitto 2.0, a network listener refuses clients without an account unless you allow anonymous access. Retained state must survive a broker restart: Debian's `/etc/mosquitto/mosquitto.conf` already sets `persistence true`; keep it.
+The receiver reaches the broker over the network, so Mosquitto needs a network listener. Since Mosquitto 2.0, a network listener refuses clients without an account unless you allow anonymous access. Retained state must survive a broker restart: Debian's `/etc/mosquitto/mosquitto.conf` already sets `persistence true`. Keep it.
 
 Pick how much to lock it down:
 
