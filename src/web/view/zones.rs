@@ -298,12 +298,6 @@ fn tiles<'a>(
             false,
         ),
         tile(
-            "Corrected rate",
-            sm.output_fps_corrected.map(|v| num::fixed(v, 1)),
-            "fps",
-            false,
-        ),
-        tile(
             "Received rate",
             sm.received_fps.map(|v| num::fixed(v, 0)),
             "fps",
@@ -319,6 +313,12 @@ fn tiles<'a>(
             "Silence",
             sm.silence_fraction.map(|v| num::fixed(v * 100.0, 1)),
             "%",
+            false,
+        ),
+        tile(
+            "DAC rate",
+            sm.output_fps_corrected.map(|v| num::fixed(v, 1)),
+            "fps",
             false,
         ),
     ]
