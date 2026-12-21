@@ -2,11 +2,11 @@
 
 ## Web page
 
-`http://127.0.0.1:8497/airplay/` by default (`web.listen` + `web.base_path`), reachable only from the same machine unless proxied ([deployment.md](deployment.md#nginx)). It shows the player's state, what is playing, playback health, a plot of the last 10 minutes of DAC queue and sync error, and recent events. It updates live. The server pushes changes, so there is nothing to refresh. Statistics and events start folded. Tap a heading to open it. Prev, play/pause, next and stop are disabled while the player is down, stopped or unknown.
+`http://127.0.0.1:8497/airplay/` by default (`web.listen` + `web.base_path`), reachable only from the same machine unless proxied ([deployment.md](deployment.md#nginx)). It shows the player's state, what is playing, playback health, a plot of the last 10 minutes of DAC queue and sync error, and recent events. It updates live. The server pushes changes, so there is nothing to refresh. Statistics and events start folded. Prev, play/pause, next and stop are disabled while the player is down, stopped or unknown.
 
 ### Plot
 
-One plot, two y axes. The left axis is the DAC queue: a band from its low to its high in each statistics window, with a line along the low. It is the headroom before an underrun, which happens when it reaches 0. The right axis is sync error, centred on 0. A red tick on the baseline marks a window with dropouts. The plot's colours never change. The tiles and the status box carry warnings.
+Left axis: DAC queue, low to high per window, with a line on the low. Right axis: sync error. A red tick marks a window with dropouts.
 
 ### Figures
 
@@ -19,12 +19,12 @@ One plot, two y axes. The left axis is the DAC queue: a band from its low to its
 | AP2 buffer | Low/high | AirPlay 2 buffered audio waiting to be decoded. Buffered streams only. |
 | Sync error | Latest | How far playback is from its target time. Shairport Sync corrects beyond ±2 ms by default (`drift_tolerance_in_seconds`). Marked above `health.sync_error_ms_warn`. |
 | Sync window | Latest | Spread of recent sync measurements. A large value means jittery timing, often an output device that reports its delay coarsely. |
-| Drift | Average | Frames inserted minus deleted, in ppm. The clock difference between the sender and the output device. |
-| Jitter corrections | Average | Frames inserted plus deleted, minus Drift, in ppm: corrections that cancel out. Near 0 is normal. Higher means noisy timing, often an output device that reports its delay coarsely. |
+| Drift | Average | Frames inserted minus deleted, in ppm: the clock difference between the sender and the output device. |
+| Jitter corrections | Average | Corrections that cancel out, in ppm: inserted plus deleted, minus the absolute Drift. Normally near 0. |
 | Silence | Average | Share of output that was inserted silence: start of play, gaps and missing packets. |
-| DAC rate | Average | Frames per second the output device plays, timed by the NTP-disciplined clock. Compare with the rate in DAC format. |
-| DAC queue | Low/high | Audio waiting in the output device. A low near 0 means close to an underrun. Marked when the low is below `health.min_dac_queue_ms_warn`. |
-| DAC format | Latest | Sample format and rate Shairport Sync sends to the output device. The card under the track shows the source format. |
+| DAC rate | Average | Frames per second the output device plays, by the NTP-disciplined clock. |
+| DAC queue | Low/high | Audio waiting in the output device. 0 is an underrun. Marked below `health.min_dac_queue_ms_warn`. |
+| DAC format | Latest | Sample format and rate sent to the output device. |
 
 The fault chips count the latest window. "Dropouts in 10 min" sums them over the plot's span.
 
