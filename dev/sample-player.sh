@@ -35,12 +35,16 @@ seq=0
 while :; do
     seq=$((seq + 1))
     frames=$((seq * 88200))
+    # Wobble the gauges and the byte count so tiles show low/high ranges.
+    queue=$((4800 + seq % 4 * 300))
+    bytes=$((frames * 2 + seq % 3 * 20000))
+    packets=$((210 + seq % 3 * 10))
     us=$((seq * 2000000))
     if [ "${1:-}" != stall ] || [ "$seq" -le 5 ]; then
         retain stats "{\"v\":1,\"session\":\"$session\",\"seq\":$seq,\"t_us\":$us,
-\"input\":{\"rx_frames\":$frames,\"rx_bytes\":$((frames * 2)),\"missing_packets\":0,\"late_packets\":0,\"too_late_packets\":0,\"resend_requests\":0,\"buffer_packets\":220,\"ap2_buffer_bytes\":null},
+\"input\":{\"rx_frames\":$frames,\"rx_bytes\":$bytes,\"missing_packets\":0,\"late_packets\":0,\"too_late_packets\":0,\"resend_requests\":0,\"buffer_packets\":$packets,\"ap2_buffer_bytes\":null},
 \"processing\":{\"sync_samples\":$((seq * 250)),\"sync_error_sum\":$((seq * -60)),\"sync_window_sum_us\":$((seq * 100000)),\"frames_inserted\":0,\"frames_deleted\":$seq,\"resyncs\":0,\"late_frame_drops\":0,\"silence_frames\":0,\"sync_error_frames\":-1},
-\"output\":{\"frames_sent\":$frames,\"dac_frames\":$((frames - 5560)),\"dac_raw_us\":$us,\"dac_corrected_us\":$us,\"output_breaks\":0,\"dac_queue_frames\":5560}}"
+\"output\":{\"frames_sent\":$frames,\"dac_frames\":$((frames - queue)),\"dac_raw_us\":$us,\"dac_corrected_us\":$us,\"output_breaks\":0,\"dac_queue_frames\":$queue}}"
     fi
     sleep 2
 done
