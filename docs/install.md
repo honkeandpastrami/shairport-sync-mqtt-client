@@ -2,6 +2,8 @@
 
 The package runs on Debian 12 (bookworm) and 13 (trixie), on amd64 and armhf (Raspberry Pi 2, or a Pi 3/4 running a 32-bit OS). The binary is static, so it has no dependencies.
 
+You also need an MQTT broker and a Shairport Sync that publishes the status and statistics topics; [deployment.md](deployment.md) covers both. The service can be installed first: it keeps retrying the broker.
+
 ## 1. Add the apt repository
 
 ```sh
@@ -29,7 +31,7 @@ The service runs as a dynamic user. Its event log is `/var/lib/shairport-sync-mq
 
 ## 3. Configure
 
-Edit `/etc/shairport-sync-mqtt-client/config.toml` (see [configuration.md](configuration.md)), then:
+The defaults expect a broker on localhost and Shairport Sync's default topic. Edit `/etc/shairport-sync-mqtt-client/config.toml` if yours differ; usually `mqtt.host`, `mqtt.topic` and `player.stats_interval` ([configuration.md](configuration.md)). Then:
 
 ```sh
 sudo systemctl restart shairport-sync-mqtt-client
@@ -37,12 +39,14 @@ sudo systemctl restart shairport-sync-mqtt-client
 
 An invalid config stops the service at startup, and the log names the file and the key.
 
+The page listens on `127.0.0.1:8088` only. To open it from other devices, put nginx in front ([deployment.md](deployment.md#nginx)) or set `web.listen`; the app itself has no authentication.
+
 ## 4. Broker password (optional)
 
-Put the password in a file only root can read, then hand it to the service as a systemd credential:
+Only if your broker uses accounts. Put the password in a file only root can read (type it, then Ctrl-D), and hand it to the service as a systemd credential:
 
 ```sh
-sudo install -m 600 /dev/stdin /etc/shairport-sync-mqtt-client/mqtt-password <<< 'the-password'
+sudo sh -c 'umask 077; cat > /etc/shairport-sync-mqtt-client/mqtt-password'
 sudo systemctl edit shairport-sync-mqtt-client
 ```
 

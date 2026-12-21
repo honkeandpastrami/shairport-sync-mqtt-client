@@ -6,24 +6,18 @@ It reads the status and statistics topics specified in [docs/MQTT-RECEIVER.md](d
 
 ## Install
 
-Debian 12 or 13, amd64 or armhf, from the [honkeandpastrami apt repository](https://github.com/honkeandpastrami/debian-repo#use-it):
-
-```sh
-sudo apt install shairport-sync-mqtt-client
-```
-
-The service starts at once with the defaults in `/etc/shairport-sync-mqtt-client/config.toml`. See [docs/install.md](docs/install.md).
+Debian 12 or 13, amd64 or armhf: add the apt repository, then `sudo apt install shairport-sync-mqtt-client`. See [docs/install.md](docs/install.md).
 
 ## Develop
 
-Needs stable Rust, [just](https://github.com/casey/just), [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and shellcheck.
+Needs stable Rust, [just](https://github.com/casey/just), [cargo-deny](https://github.com/EmbarkStudios/cargo-deny), shellcheck, and Mosquitto with its clients (`apt install mosquitto mosquitto-clients`).
 
 ```sh
-just check    # fmt, clippy, licenses, shellcheck, tests
+just check                  # fmt, clippy, licenses, shellcheck, tests
 
-# Run against an MQTT broker on localhost:1883; the page is at http://127.0.0.1:8088/airplay
 printf '[events]\npath = "events.jsonl"\n' > dev.toml
-cargo run -- serve --config dev.toml
+cargo run -- serve --config dev.toml    # page: http://127.0.0.1:8088/airplay/
+dev/sample-player.sh                    # in another terminal: fake a playing receiver
 ```
 
 ## Docs

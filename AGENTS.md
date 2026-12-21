@@ -38,7 +38,7 @@ Read [docs/development.md](docs/development.md) for the layout, commands, CI and
 - Never show instance ids, session ids, pids or hashes.
 - A figure with no value is hidden, never shown as "n/a" or "—". The cover is small by default.
 - Dark only, colours from CSS custom properties, 4.5:1 contrast including dimmed content, touch targets of at least 44 px, real `<button>`s with `aria-label`, and `prefers-reduced-motion` respected.
-- Check UI changes in a real browser at phone, tablet and laptop widths, against a local broker fed with `mosquitto_pub` and the MQTT-RECEIVER.md examples. Look at the playing, stalled and down states.
+- Check UI changes in a real browser at phone, tablet and laptop widths, with `dev/sample-player.sh` feeding a local broker ([development.md](docs/development.md#run-it-with-sample-data)). Look at the playing, stalled, stopped and down states.
 
 ## PRs
 

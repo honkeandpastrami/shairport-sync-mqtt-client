@@ -4,7 +4,7 @@ A typical setup: Shairport Sync on the AirPlay receiver, and Mosquitto, nginx, H
 
 ## Shairport Sync
 
-It must be a build that publishes the topics in [MQTT-RECEIVER.md](MQTT-RECEIVER.md) (`status`, `instance`, `stats`, ...). In `/etc/shairport-sync.conf`:
+It must publish the topics in [MQTT-RECEIVER.md](MQTT-RECEIVER.md) (`status`, `instance`, `stats`, ...). Upstream releases don't yet; they come from [this pull request](https://github.com/hgonzale/shairport-sync/pull/1). In `/etc/shairport-sync.conf`:
 
 ```
 metadata =
@@ -30,12 +30,11 @@ mqtt =
 
 ## Mosquitto
 
-The receiver reaches the broker over the network, so Mosquitto needs a network listener. Since Mosquitto 2.0, a network listener refuses clients without an account unless you allow anonymous access. Retained state must also survive a broker restart, so turn on persistence.
+The receiver reaches the broker over the network, so Mosquitto needs a network listener. Since Mosquitto 2.0, a network listener refuses clients without an account unless you allow anonymous access. Retained state must survive a broker restart: Debian's `/etc/mosquitto/mosquitto.conf` already sets `persistence true`; keep it.
 
 The minimal setup is for a LAN where you trust every device. In `/etc/mosquitto/conf.d/local.conf`:
 
 ```
-persistence true
 listener 1883
 allow_anonymous true
 ```
@@ -96,7 +95,7 @@ The app has no authentication. Restrict access in nginx (`allow`/`deny` for your
 
 ## Homebridge
 
-With [homebridge-mqttthing](https://github.com/arachnetech/homebridge-mqttthing), a sensor that trips when the player is down or stalled, and a play/pause switch:
+With [homebridge-mqttthing](https://github.com/arachnetech/homebridge-mqttthing), a sensor that trips when the player is down or stalled, and a play/pause switch. These follow mqttthing's documented `apply` syntax but haven't been run against Homebridge; check both accessories after adding them.
 
 ```json
 {

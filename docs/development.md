@@ -14,11 +14,24 @@ src/
   client.rs            CLI commands that call the HTTP API
   event_store.rs       event log on disk
 assets/                CSS, icons (embedded in the binary)
+dev/                   sample-player.sh: fakes a Shairport Sync receiver
 packaging/             config, systemd unit, version and packaging scripts, smoke test
 docs/MQTT-RECEIVER.md  the contract with Shairport Sync
 ```
 
 One process, one engine task: MQTT messages and a 1 s tick go into a channel, the engine is the only owner of state, and everything else reads its snapshot. The engine takes the time as an argument and never reads a clock, which is what makes it testable.
+
+## Run it with sample data
+
+With Mosquitto on localhost:
+
+```sh
+printf '[events]\npath = "events.jsonl"\n' > dev.toml
+cargo run -- serve --config dev.toml       # http://127.0.0.1:8088/airplay/
+dev/sample-player.sh                       # playing; Ctrl-C to stop it (stopped)
+dev/sample-player.sh stall                 # playing, then stalled after 10 s
+mosquitto_pub -r -t shairport/status -m lost   # down
+```
 
 ## Commands
 
