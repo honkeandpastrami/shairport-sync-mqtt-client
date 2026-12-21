@@ -15,7 +15,7 @@ src/
   event_store.rs       event log on disk
 assets/                CSS, icons (embedded in the binary)
 dev/                   sample-player.sh: fakes a Shairport Sync receiver
-packaging/             config, systemd unit, version and packaging scripts, smoke test
+packaging/             config, systemd unit, version and packaging scripts, their tests
 docs/MQTT-RECEIVER.md  the contract with Shairport Sync
 ```
 
