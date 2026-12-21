@@ -25,12 +25,24 @@ pub fn fixed(value: f64, decimals: usize) -> String {
     }
 }
 
-/// Bytes as KB below 1 MB, else MB (decimal units): `(value, unit)`.
-pub fn bytes(n: u64) -> (String, &'static str) {
-    if n < 1_000_000 {
-        (fixed(n as f64 / 1000.0, 0), "KB")
+/// `lo` and `hi` divided by `scale`, e.g. "190\u{2013}230", or one number
+/// when they round to the same.
+pub fn range(lo: f64, hi: f64, scale: f64, decimals: usize) -> String {
+    let (lo, hi) = (fixed(lo / scale, decimals), fixed(hi / scale, decimals));
+    if lo == hi {
+        lo
     } else {
-        (fixed(n as f64 / 1_000_000.0, 1), "MB")
+        format!("{lo}\u{2013}{hi}")
+    }
+}
+
+/// A byte range in the unit of its upper end: KB below 1 MB, else MB
+/// (decimal units).
+pub fn bytes(lo: f64, hi: f64) -> (String, &'static str) {
+    if hi < 1e6 {
+        (range(lo, hi, 1e3, 0), "KB")
+    } else {
+        (range(lo, hi, 1e6, 1), "MB")
     }
 }
 
@@ -49,8 +61,17 @@ mod tests {
     }
 
     #[test]
+    fn ranges() {
+        assert_eq!(range(190.0, 230.4, 1.0, 0), "190\u{2013}230");
+        assert_eq!(range(219.6, 220.4, 1.0, 0), "220");
+    }
+
+    #[test]
     fn byte_units() {
-        assert_eq!(bytes(412_000), ("412".into(), "KB"));
-        assert_eq!(bytes(1_600_000), ("1.6".into(), "MB"));
+        assert_eq!(
+            bytes(400_000.0, 1_600_000.0),
+            ("0.4\u{2013}1.6".into(), "MB")
+        );
+        assert_eq!(bytes(300_000.0, 600_000.0), ("300\u{2013}600".into(), "KB"));
     }
 }

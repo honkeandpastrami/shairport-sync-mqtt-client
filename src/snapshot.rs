@@ -10,6 +10,7 @@ use serde::Serialize;
 use crate::engine::events::Event;
 use crate::engine::health::Health;
 use crate::engine::history::Point;
+use crate::engine::smooth::Smoothed;
 use crate::engine::state::PlayerState;
 use crate::engine::window::Figures;
 use crate::model::{DeviceState, StreamType};
@@ -30,6 +31,8 @@ pub struct Snapshot {
     pub device_state: Option<DeviceState>,
     /// The latest window; last known while not playing.
     pub figures: Option<Figures>,
+    /// The figures the page's tiles show, smoothed over recent windows.
+    pub smoothed: Option<Smoothed>,
     /// Audible faults over the history window.
     pub history_faults: u64,
     pub history_window_secs: u64,

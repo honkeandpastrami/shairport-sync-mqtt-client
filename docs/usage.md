@@ -2,7 +2,7 @@
 
 ## Web page
 
-`http://127.0.0.1:8497/airplay/` by default (`web.listen` + `web.base_path`), reachable only from the same machine unless proxied ([deployment.md](deployment.md#nginx)). It shows the player's state, what is playing, playback health, a plot of the last 10 minutes of sync error, and recent events. It updates live; the server pushes changes, so there is nothing to refresh. Prev, play/pause, next and stop are disabled while the player is down, stopped or unknown.
+`http://127.0.0.1:8497/airplay/` by default (`web.listen` + `web.base_path`), reachable only from the same machine unless proxied ([deployment.md](deployment.md#nginx)). It shows the player's state, what is playing, playback health, a plot of the last 10 minutes of sync error, and recent events. Sync error, sync window and the fault counts are from the latest statistics message. The other figures are averaged over about the last 30 s, and the buffer figures show the lowest and highest level of that time, so a dip appears at once and then fades. It updates live. The server pushes changes, so there is nothing to refresh. Prev, play/pause, next and stop are disabled while the player is down, stopped or unknown.
 
 On iPhone or iPad, Share → Add to Home Screen installs it as an app.
 
