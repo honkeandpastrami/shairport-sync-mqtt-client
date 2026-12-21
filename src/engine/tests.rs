@@ -614,3 +614,19 @@ fn duration_text_rounds_down() {
     assert_eq!(duration_text(Duration::from_secs(250)), "4 min");
     assert_eq!(duration_text(Duration::from_secs(7500)), "2 h 5 min");
 }
+
+/// Shairport Sync sends no `stats` while AirPlay 2 is paused, and sets
+/// `playing` to 0 then: a pause is IDLE, never STALLED.
+#[test]
+fn pause_is_idle_and_resume_restarts_the_stall_clock() {
+    let mut h = Harness::playing();
+    h.ticks(2);
+    h.live("playing", "0");
+    h.ticks(600);
+    assert_eq!(h.state(), PlayerState::Idle);
+    h.live("playing", "1");
+    h.ticks(5);
+    assert_eq!(h.state(), PlayerState::Playing);
+    h.ticks(1);
+    assert_eq!(h.state(), PlayerState::Stalled);
+}
