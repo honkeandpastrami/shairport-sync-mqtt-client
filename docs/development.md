@@ -21,6 +21,8 @@ docs/MQTT-RECEIVER.md  the contract with Shairport Sync
 
 One process, one engine task: MQTT messages and a 1 s tick go into a channel, the engine is the only owner of state, and everything else reads its snapshot. The engine takes the time as an argument and never reads a clock, which is what makes it testable.
 
+Each module's unit tests are in a `tests.rs` beside it (`foo.rs` → `foo/tests.rs`), not inline, so code scanning can skip them.
+
 ## Run it with sample data
 
 With Mosquitto on localhost:
