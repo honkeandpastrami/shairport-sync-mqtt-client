@@ -16,7 +16,6 @@ check:
 deb arch:
     packaging/build-deb {{arch}}
 
-# Build the package for one architecture and install it on a Debian release
-# (bookworm or trixie) in a container. armhf needs qemu-user with binfmt_misc.
+# Build a package and install and run it on Debian (bookworm or trixie) in a container.
 deb-smoke arch release:
     packaging/tests/deb-smoke.sh "$(packaging/build-deb {{arch}})" {{release}} "$(packaging/version)"

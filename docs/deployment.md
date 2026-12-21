@@ -1,0 +1,116 @@
+# Deployment
+
+A typical setup: Shairport Sync on the AirPlay receiver, and Mosquitto, nginx, Homebridge and this service on an always-on machine. The examples use `receiver` and `hub.example.com` as placeholder names, and the default topics `shairport` and `shairport-sync-mqtt-client`.
+
+## Shairport Sync
+
+It must be a build that publishes the topics in [MQTT-RECEIVER.md](MQTT-RECEIVER.md) (`status`, `instance`, `stats`, ...). In `/etc/shairport-sync.conf`:
+
+```
+metadata =
+{
+	enabled = "yes";
+	include_cover_art = "yes";   // only for publish_cover
+};
+
+mqtt =
+{
+	enabled = "yes";
+	hostname = "hub.example.com";
+	username = "receiver";
+	password = "...";
+	topic = "shairport";         // = mqtt.topic here
+	publish_parsed = "yes";      // title, artist, album, volume, playing
+	publish_retain = "yes";      // required
+	publish_cover = "yes";       // optional: cover art on the page
+	enable_remote = "yes";       // transport controls
+	stats_interval = 2.0;        // = player.stats_interval here
+};
+```
+
+## Mosquitto
+
+The service needs a persistent broker, so retained state survives a broker restart. In `/etc/mosquitto/conf.d/local.conf`:
+
+```
+persistence true
+listener 1883
+password_file /etc/mosquitto/passwd
+acl_file /etc/mosquitto/acl
+```
+
+`/etc/mosquitto/acl`, one user per client:
+
+```
+user receiver
+topic readwrite shairport/#
+
+user shairport-sync-mqtt-client
+topic read shairport/#
+topic write shairport/remote
+topic readwrite shairport-sync-mqtt-client/#
+
+user homebridge
+topic read shairport-sync-mqtt-client/#
+topic write shairport/remote
+```
+
+Add each user with `sudo mosquitto_passwd /etc/mosquitto/passwd <user>` and restart Mosquitto. Give this service its password as in [install.md](install.md#4-broker-password-optional).
+
+## nginx
+
+Proxy the page from an existing TLS server block. The SSE stream must not be buffered:
+
+```nginx
+location /airplay/ {
+    proxy_pass http://127.0.0.1:8088;
+}
+
+location = /airplay/sse {
+    proxy_pass http://127.0.0.1:8088;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_read_timeout 1h;
+}
+```
+
+The app has no authentication. Restrict access in nginx (`allow`/`deny` for your LAN, or `auth_basic`).
+
+## Homebridge
+
+With [homebridge-mqttthing](https://github.com/arachnetech/homebridge-mqttthing), a sensor that trips when the player is down or stalled, and a play/pause switch:
+
+```json
+{
+    "accessory": "mqttthing",
+    "type": "occupancySensor",
+    "name": "AirPlay problem",
+    "url": "mqtt://localhost",
+    "username": "homebridge",
+    "password": "...",
+    "topics": {
+        "getOccupancyDetected": {
+            "topic": "shairport-sync-mqtt-client/state",
+            "apply": "return (message == 'down' || message == 'stalled') ? 'true' : 'false';"
+        }
+    }
+},
+{
+    "accessory": "mqttthing",
+    "type": "switch",
+    "name": "AirPlay",
+    "url": "mqtt://localhost",
+    "username": "homebridge",
+    "password": "...",
+    "integerValue": true,
+    "topics": {
+        "getOn": "shairport-sync-mqtt-client/playing",
+        "setOn": {
+            "topic": "shairport/remote",
+            "apply": "return message == '1' ? 'play' : 'pause';"
+        }
+    }
+}
+```
