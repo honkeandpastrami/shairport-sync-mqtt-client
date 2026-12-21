@@ -6,7 +6,7 @@ use clap::{Args, Parser, Subcommand};
 
 use crate::config;
 
-pub const DEFAULT_URL: &str = "http://127.0.0.1:8088/airplay";
+pub const DEFAULT_URL: &str = "http://127.0.0.1:8497/airplay";
 
 #[derive(Debug, Parser)]
 #[command(version = crate::VERSION, about = "Monitor and control Shairport Sync over MQTT")]

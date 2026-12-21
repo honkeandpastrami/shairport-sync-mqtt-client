@@ -19,12 +19,12 @@ mqtt =
 	hostname = "hub.example.com";
 //	username = "receiver";      // only with Mosquitto accounts
 //	password = "...";
-	topic = "shairport";         // = mqtt.topic here
+	topic = "shairport";         // = player.topic here
 	publish_parsed = "yes";      // title, artist, album, volume, playing
 	publish_retain = "yes";      // required
 	publish_cover = "yes";       // optional: cover art on the page
 	enable_remote = "yes";       // transport controls
-	stats_interval = 2.0;        // = player.stats_interval here
+	stats_interval = 2.0;        // optional; this service reads it from `instance`
 };
 ```
 
@@ -78,11 +78,11 @@ Proxy the page from an existing TLS server block. The SSE stream must not be buf
 
 ```nginx
 location /airplay/ {
-    proxy_pass http://127.0.0.1:8088;
+    proxy_pass http://127.0.0.1:8497;
 }
 
 location = /airplay/sse {
-    proxy_pass http://127.0.0.1:8088;
+    proxy_pass http://127.0.0.1:8497;
     proxy_http_version 1.1;
     proxy_set_header Connection "";
     proxy_buffering off;

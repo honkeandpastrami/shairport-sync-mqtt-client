@@ -39,23 +39,23 @@ pub enum LinkEvent {
 pub struct Topics {
     /// `<topic>/#`
     pub subscribe: String,
-    /// `<monitor_topic>/state`
+    /// `<republish.topic>/state`
     pub monitor_state: String,
 }
 
 impl Topics {
-    pub fn new(mqtt: &config::Mqtt) -> Self {
+    pub fn new(config: &Config) -> Self {
         Self {
-            subscribe: format!("{}/#", mqtt.topic),
-            monitor_state: format!("{}/state", mqtt.monitor_topic),
+            subscribe: format!("{}/#", config.player.topic),
+            monitor_state: format!("{}/state", config.republish.topic),
         }
     }
 }
 
 /// Builds the client options. `password` comes from [`resolve_password`].
 pub fn options(config: &Config, password: Option<String>) -> MqttOptions {
-    let m = &config.mqtt;
-    let topics = Topics::new(m);
+    let m = &config.broker;
+    let topics = Topics::new(config);
     let mut opts = MqttOptions::new(&m.client_id, &m.host, m.port);
     opts.set_clean_session(false)
         .set_keep_alive(KEEP_ALIVE)
@@ -73,9 +73,9 @@ pub fn options(config: &Config, password: Option<String>) -> MqttOptions {
 }
 
 /// Finds the MQTT password: the systemd credential if present, else
-/// `mqtt.password_file`. Trailing newlines are removed.
+/// `broker.password_file`. Trailing newlines are removed.
 pub fn resolve_password(
-    mqtt: &config::Mqtt,
+    mqtt: &config::Broker,
     credentials_dir: Option<&Path>,
 ) -> Result<Option<String>> {
     let credential = credentials_dir
@@ -88,7 +88,7 @@ pub fn resolve_password(
     };
     if mqtt.username.is_none() {
         bail!(
-            "an MQTT password was found in {} but mqtt.username is not set",
+            "an MQTT password was found in {} but broker.username is not set",
             path.display()
         );
     }
@@ -194,11 +194,11 @@ async fn send<T: From<LinkEvent>>(events: &mpsc::Sender<T>, event: LinkEvent) {
 mod tests {
     use super::*;
 
-    fn mqtt(username: Option<&str>, password_file: Option<&Path>) -> config::Mqtt {
-        config::Mqtt {
+    fn mqtt(username: Option<&str>, password_file: Option<&Path>) -> config::Broker {
+        config::Broker {
             username: username.map(Into::into),
             password_file: password_file.map(Into::into),
-            ..config::Mqtt::default()
+            ..config::Broker::default()
         }
     }
 
@@ -219,7 +219,7 @@ mod tests {
 
     #[test]
     fn topics_are_derived_from_config() {
-        let t = Topics::new(&config::Mqtt::default());
+        let t = Topics::new(&Config::default());
         assert_eq!(t.subscribe, "shairport/#");
         assert_eq!(t.monitor_state, "shairport-sync-mqtt-client/state");
     }
@@ -260,7 +260,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join(config::PASSWORD_CREDENTIAL), "x").unwrap();
         let err = resolve_password(&mqtt(None, None), Some(dir.path())).unwrap_err();
-        assert!(err.to_string().contains("mqtt.username"));
+        assert!(err.to_string().contains("broker.username"));
     }
 
     #[test]

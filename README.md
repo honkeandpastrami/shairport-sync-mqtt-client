@@ -16,7 +16,7 @@ Needs stable Rust, [just](https://github.com/casey/just), [cargo-deny](https://g
 just check                  # fmt, clippy, licenses, shellcheck, tests
 
 printf '[events]\npath = "events.jsonl"\n' > dev.toml
-cargo run -- serve --config dev.toml    # page: http://127.0.0.1:8088/airplay/
+cargo run -- serve --config dev.toml    # page: http://127.0.0.1:8497/airplay/
 dev/sample-player.sh                    # in another terminal: fake a playing receiver
 ```
 

@@ -9,7 +9,7 @@
 # container (eclipse-mosquitto, native), and both share the host's network.
 # That keeps the slow part, apt under qemu, out of the armhf test.
 # An armhf package needs qemu-user registered with binfmt_misc.
-# Uses ports 1883 and 8088 on the host.
+# Uses ports 1883 and 8497 on the host.
 # Uses docker unless CONTAINER is set (e.g. CONTAINER=podman).
 
 set -eu
@@ -43,7 +43,7 @@ $run run --rm --network host --platform "$platform" -e VERSION="$version" \
 
     # No curl in the image: ask with bash'"'"'s /dev/tcp.
     healthz() {
-        exec 3<> /dev/tcp/127.0.0.1/8088 || return 1
+        exec 3<> /dev/tcp/127.0.0.1/8497 || return 1
         printf "GET /airplay/healthz HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3
         read -r status <&3
         exec 3<&-

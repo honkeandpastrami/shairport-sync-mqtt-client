@@ -60,7 +60,6 @@ pub enum Input {
 pub struct Settings {
     pub topic: String,
     pub player_name: String,
-    pub stats_interval: f64,
     pub history_window: Duration,
     pub events_show: usize,
     pub thresholds: config::Health,
@@ -69,9 +68,8 @@ pub struct Settings {
 impl From<&Config> for Settings {
     fn from(c: &Config) -> Self {
         Self {
-            topic: c.mqtt.topic.clone(),
+            topic: c.player.topic.clone(),
             player_name: c.player.name.clone(),
-            stats_interval: c.player.stats_interval,
             history_window: Duration::from_secs(c.history.window_secs),
             events_show: c.events.show,
             thresholds: c.health.clone(),
@@ -256,12 +254,9 @@ impl Engine {
         if let Some(obs) = self.restarts.on_instance(&i.instance, now.mono) {
             out.push(self.observation(obs, now));
         }
-        if let Some(published) = i.stats_interval
-            && published != self.settings.stats_interval
-        {
+        if i.stats_interval.is_none() {
             tracing::warn!(
-                "Shairport Sync's stats_interval is {published} s, configured {} s; using {published} s",
-                self.settings.stats_interval
+                "Shairport Sync doesn't publish stats_interval; stall detection is off until it does"
             );
         }
         self.instance = Some(i);
@@ -394,13 +389,13 @@ impl Engine {
         self.events.push(kind, now.unix() as i64, title, detail)
     }
 
-    /// Shairport Sync's `stats_interval`: published by `instance` once the
-    /// fork carries it, else configured.
+    /// Shairport Sync's `stats_interval`, from `instance`; `0` (no stall
+    /// detection) until a player that publishes it is seen.
     fn stats_interval(&self) -> f64 {
         self.instance
             .as_ref()
             .and_then(|i| i.stats_interval)
-            .unwrap_or(self.settings.stats_interval)
+            .unwrap_or(0.0)
     }
 
     /// Time since a `stats` message last arrived, or since one could first

@@ -23,7 +23,7 @@ The service is enabled and started. It runs as an unprivileged dynamic user and 
 
 ## 3. Configure
 
-The defaults expect the broker on the same machine and Shairport Sync's default topic. If yours differ, edit `/etc/shairport-sync-mqtt-client/config.toml`; usually `mqtt.host`, `mqtt.topic` and `player.stats_interval` ([configuration.md](configuration.md)). Then:
+The defaults expect the broker on the same machine and Shairport Sync's default topic. If yours differ, edit `/etc/shairport-sync-mqtt-client/config.toml`; usually `broker.host` and `player.topic` ([configuration.md](configuration.md)). Then:
 
 ```sh
 sudo systemctl restart shairport-sync-mqtt-client
@@ -31,13 +31,13 @@ sudo systemctl restart shairport-sync-mqtt-client
 
 A bad config stops the service, and the log names the key.
 
-The page listens on `127.0.0.1:8088`, so only the machine itself can open it. To reach it from your phone, set `web.listen = "0.0.0.0:8088"`, or put nginx in front ([deployment.md](deployment.md#nginx)). The page has no login either way.
+The page listens on `127.0.0.1:8497`, so only the machine itself can open it. To reach it from your phone, set `web.listen = "0.0.0.0:8497"`, or put nginx in front ([deployment.md](deployment.md#nginx)). The page has no login either way.
 
 ## 4. Broker account
 
 Skip this if your broker accepts anonymous clients.
 
-Set `mqtt.username` in the config. Store the password in a file only root can read; systemd passes it to the service each time it starts.
+Set `broker.username` in the config. Store the password in a file only root can read; systemd passes it to the service each time it starts.
 
 ```sh
 sudo sh -c 'umask 077; cat > /etc/shairport-sync-mqtt-client/mqtt-password'

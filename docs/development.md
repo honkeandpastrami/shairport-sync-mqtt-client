@@ -27,7 +27,7 @@ With Mosquitto on localhost:
 
 ```sh
 printf '[events]\npath = "events.jsonl"\n' > dev.toml
-cargo run -- serve --config dev.toml       # http://127.0.0.1:8088/airplay/
+cargo run -- serve --config dev.toml       # http://127.0.0.1:8497/airplay/
 dev/sample-player.sh                       # playing; Ctrl-C to stop it (stopped)
 dev/sample-player.sh stall                 # playing, then stalled after 10 s
 mosquitto_pub -r -t shairport/status -m lost   # down

@@ -336,7 +336,7 @@ impl Stats {
 /// Fixtures: the examples in MQTT-RECEIVER.md.
 #[cfg(test)]
 pub mod fixtures {
-    pub const INSTANCE: &str = r#"{"v":1,"instance":"9f1c2a7be04d5531","pid":1234,"start_time":1766059200,"version":"5.8.3-dev-...","backend":"alsa"}"#;
+    pub const INSTANCE: &str = r#"{"v":1,"instance":"9f1c2a7be04d5531","pid":1234,"start_time":1766059200,"version":"5.8.3-dev-...","backend":"alsa","stats_interval":2}"#;
     pub const SESSION_SOURCE_CLASSIC: &str = "9f1c2a7be04d5531/Classic/ALAC/44100/S16_LE/2";
     pub const SESSION_SOURCE_BUFFERED: &str = "3b8e01d4c2a97f60/Buffered/AAC/48000/F24/5.1";
     pub const SESSION_OUTPUT: &str = "9f1c2a7be04d5531/44100/S32_LE/2";
@@ -358,16 +358,13 @@ mod tests {
         assert_eq!(i.pid, 1234);
         assert_eq!(i.start_time, 1766059200);
         assert_eq!(i.backend, "alsa");
-        assert_eq!(i.stats_interval, None);
+        assert_eq!(i.stats_interval, Some(2.0));
     }
 
     #[test]
-    fn instance_with_stats_interval() {
-        let p = INSTANCE.replace(r#""backend""#, r#""stats_interval":1.5,"backend""#);
-        assert_eq!(
-            Instance::parse(p.as_bytes()).unwrap().stats_interval,
-            Some(1.5)
-        );
+    fn instance_without_stats_interval() {
+        let p = INSTANCE.replace(r#","stats_interval":2"#, "");
+        assert_eq!(Instance::parse(p.as_bytes()).unwrap().stats_interval, None);
     }
 
     #[test]

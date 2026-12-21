@@ -1,9 +1,9 @@
 //! Republishes the monitor's verdict as retained MQTT messages, for
 //! consumers such as homebridge-mqttthing:
 //!
-//! - `<monitor_topic>/state`: `unknown` | `down` | `stopped` | `stalled` | `playing` | `idle`
-//! - `<monitor_topic>/health`: `clean` | `degraded` | `faulty` | `none`
-//! - `<monitor_topic>/playing`: `1` | `0`, mirrored from state
+//! - `<republish.topic>/state`: `unknown` | `down` | `stopped` | `stalled` | `playing` | `idle`
+//! - `<republish.topic>/health`: `clean` | `degraded` | `faulty` | `none`
+//! - `<republish.topic>/playing`: `1` | `0`, mirrored from state
 //!
 //! Each value is published when it changes and again after every reconnect,
 //! since the last will may have replaced `state` meanwhile. On shutdown the
@@ -56,11 +56,11 @@ pub struct Republisher {
 }
 
 impl Republisher {
-    pub fn new(monitor_topic: &str) -> Self {
+    pub fn new(topic: &str) -> Self {
         Self {
-            state: format!("{monitor_topic}/state"),
-            health: format!("{monitor_topic}/health"),
-            playing: format!("{monitor_topic}/playing"),
+            state: format!("{topic}/state"),
+            health: format!("{topic}/health"),
+            playing: format!("{topic}/playing"),
             published: None,
         }
     }

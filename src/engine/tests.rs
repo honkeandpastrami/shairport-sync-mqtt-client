@@ -278,24 +278,33 @@ fn retained_stats_do_not_count_as_arrivals() {
 }
 
 #[test]
-fn published_stats_interval_is_preferred() {
+fn published_stats_interval_sets_the_stall_time() {
     let mut h = Harness::idle();
     let with_interval =
-        fixtures::INSTANCE.replace(r#""backend""#, r#""stats_interval":1.0,"backend""#);
+        fixtures::INSTANCE.replace(r#""stats_interval":2"#, r#""stats_interval":1"#);
     h.live("instance", &with_interval);
     h.live("playing", "1");
-    h.ticks(3);
+    h.ticks(2);
+    assert_eq!(h.state(), PlayerState::Playing);
+    h.ticks(1);
     assert_eq!(h.state(), PlayerState::Stalled);
 }
 
 #[test]
 fn statistics_off_never_stall() {
-    let mut config = Config::default();
-    config.player.stats_interval = 0.0;
-    let mut h = Harness::new();
-    h.engine = Engine::new(Settings::from(&config), vec![]);
-    h.connect();
-    h.live("status", "online");
+    let mut h = Harness::idle();
+    let off = fixtures::INSTANCE.replace(r#""stats_interval":2"#, r#""stats_interval":0"#);
+    h.live("instance", &off);
+    h.live("playing", "1");
+    h.ticks(600);
+    assert_eq!(h.state(), PlayerState::Playing);
+}
+
+#[test]
+fn unpublished_stats_interval_never_stalls() {
+    let mut h = Harness::idle();
+    let old = fixtures::INSTANCE.replace(r#","stats_interval":2"#, "");
+    h.live("instance", &old);
     h.live("playing", "1");
     h.ticks(600);
     assert_eq!(h.state(), PlayerState::Playing);
