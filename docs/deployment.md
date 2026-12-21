@@ -39,6 +39,12 @@ password_file /etc/mosquitto/passwd
 acl_file /etc/mosquitto/acl
 ```
 
+The broker listens on the network so the receiver can reach it, which also exposes it to the rest of the LAN. Each layer covers something different:
+
+- **Passwords** (`password_file`) keep out clients without an account.
+- **The ACL** (`acl_file`, optional) limits what each logged-in client can do. Without it, any client, for example a buggy Homebridge plugin or one whose password leaked, can publish a fake retained `shairport/status`, overwrite this service's state, or send remote commands.
+- **Neither encrypts traffic.** Anyone who can sniff the LAN sees messages and passwords; that would need TLS, which this service doesn't support.
+
 `/etc/mosquitto/acl`, one user per client:
 
 ```
