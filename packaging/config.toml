@@ -1,23 +1,31 @@
 # shairport-sync-mqtt-client configuration.
 # Every key is optional; the values below are the defaults.
+# Reference: docs/configuration.md
 
-[mqtt]
+# The MQTT broker (e.g. Mosquitto) this service connects to: the same broker
+# Shairport Sync publishes to.
+[broker]
 host = "localhost"
 port = 1883
-client_id = "shairport-sync-mqtt-client"   # keep fixed: the broker queues messages for it
 # username = "shairport-sync-mqtt-client"
 # password_file = "/etc/shairport-sync-mqtt-client/mqtt-password"
 #   Read at startup. Under systemd, prefer the "mqtt-password" credential
 #   (LoadCredential=), which takes precedence over this file.
-topic = "shairport"                         # Shairport Sync's mqtt.topic
-monitor_topic = "shairport-sync-mqtt-client" # where this service republishes its state
+client_id = "shairport-sync-mqtt-client"    # this service's MQTT client id, not a topic;
+                                            # keep it fixed: the broker queues messages for it
 
+# The Shairport Sync player this service follows.
 [player]
 name = "Shairport Sync"                     # display name
-stats_interval = 2.0                        # Shairport Sync's mqtt.stats_interval; 0 = off
+topic = "shairport"                         # must equal Shairport Sync's mqtt.topic
+
+# Where this service publishes its own state, for home automation:
+# <topic>/state, <topic>/health and <topic>/playing.
+[republish]
+topic = "shairport-sync-mqtt-client"
 
 [web]
-listen = "127.0.0.1:8088"
+listen = "127.0.0.1:8497"
 base_path = "/airplay"                      # URL prefix, e.g. behind a reverse proxy
 
 [history]

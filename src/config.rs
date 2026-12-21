@@ -11,6 +11,10 @@ use serde::Deserialize;
 /// Default location of the configuration file, as installed by the package.
 pub const DEFAULT_PATH: &str = "/etc/shairport-sync-mqtt-client/config.toml";
 
+/// Default HTTP port. Unassigned in the IANA registry and not a common
+/// default of other self-hosted services (docs/configuration.md).
+pub const DEFAULT_PORT: u16 = 8497;
+
 /// Name of the systemd credential holding the MQTT password
 /// (`LoadCredential=mqtt-password:...`).
 pub const PASSWORD_CREDENTIAL: &str = "mqtt-password";
@@ -18,61 +22,76 @@ pub const PASSWORD_CREDENTIAL: &str = "mqtt-password";
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
-    pub mqtt: Mqtt,
+    pub broker: Broker,
     pub player: Player,
+    pub republish: Republish,
     pub web: Web,
     pub history: History,
     pub events: Events,
     pub health: Health,
 }
 
+/// The MQTT broker (e.g. Mosquitto) this service connects to: the same one
+/// Shairport Sync publishes to.
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
-pub struct Mqtt {
+pub struct Broker {
     pub host: String,
     pub port: u16,
-    /// Fixed client id; with clean session off the broker queues messages
-    /// for it while the service is away (MQTT-RECEIVER.md §5.4).
-    pub client_id: String,
     pub username: Option<String>,
     /// Read once at startup. Ignored when the systemd credential
     /// [`PASSWORD_CREDENTIAL`] is present.
     pub password_file: Option<PathBuf>,
-    /// Shairport Sync's `mqtt.topic`.
-    pub topic: String,
-    /// Where this service republishes its state for home automation.
-    pub monitor_topic: String,
+    /// This service's MQTT client id, which names its session at the broker.
+    /// Fixed, with clean session off, so the broker queues messages for it
+    /// while the service is away (MQTT-RECEIVER.md §5.4). Not a topic.
+    pub client_id: String,
 }
 
-impl Default for Mqtt {
+impl Default for Broker {
     fn default() -> Self {
         Self {
             host: "localhost".into(),
             port: 1883,
-            client_id: "shairport-sync-mqtt-client".into(),
             username: None,
             password_file: None,
-            topic: "shairport".into(),
-            monitor_topic: "shairport-sync-mqtt-client".into(),
+            client_id: "shairport-sync-mqtt-client".into(),
         }
     }
 }
 
+/// The Shairport Sync player this service follows.
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Player {
     /// Display name of the player.
     pub name: String,
-    /// Shairport Sync's `mqtt.stats_interval`, seconds; `0` means statistics
-    /// are off. Needed by the STALLED rule until `instance` carries it.
-    pub stats_interval: f64,
+    /// Shairport Sync's `mqtt.topic`: the service subscribes to `<topic>/#`
+    /// and sends commands to `<topic>/remote`.
+    pub topic: String,
 }
 
 impl Default for Player {
     fn default() -> Self {
         Self {
             name: "Shairport Sync".into(),
-            stats_interval: 2.0,
+            topic: "shairport".into(),
+        }
+    }
+}
+
+/// This service's own state, published for home automation.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct Republish {
+    /// Prefix of `<topic>/state`, `<topic>/health` and `<topic>/playing`.
+    pub topic: String,
+}
+
+impl Default for Republish {
+    fn default() -> Self {
+        Self {
+            topic: "shairport-sync-mqtt-client".into(),
         }
     }
 }
@@ -89,7 +108,7 @@ pub struct Web {
 impl Default for Web {
     fn default() -> Self {
         Self {
-            listen: SocketAddr::from(([127, 0, 0, 1], 8088)),
+            listen: SocketAddr::from(([127, 0, 0, 1], DEFAULT_PORT)),
             base_path: "/airplay".into(),
         }
     }
@@ -178,9 +197,14 @@ impl Config {
 
     /// Parses and validates TOML text.
     pub fn parse(text: &str) -> Result<Self, ConfigError> {
-        let config: Config = toml::from_str(text).map_err(|source| ConfigError::Parse {
-            path: PathBuf::new(),
-            source: Box::new(source),
+        let config: Config = toml::from_str(text).map_err(|source| {
+            if let Some(msg) = old_layout(text) {
+                return ConfigError::Invalid(msg);
+            }
+            ConfigError::Parse {
+                path: PathBuf::new(),
+                source: Box::new(source),
+            }
         })?;
         config.validate()?;
         Ok(config)
@@ -188,38 +212,31 @@ impl Config {
 
     fn validate(&self) -> Result<(), ConfigError> {
         let invalid = |msg: String| Err(ConfigError::Invalid(msg));
-        let m = &self.mqtt;
+        let b = &self.broker;
 
-        if m.host.is_empty() {
-            return invalid("mqtt.host must not be empty".into());
+        if b.host.is_empty() {
+            return invalid("broker.host must not be empty".into());
         }
-        if m.client_id.is_empty() {
-            return invalid("mqtt.client_id must not be empty".into());
+        if b.client_id.is_empty() {
+            return invalid("broker.client_id must not be empty".into());
         }
-        if m.password_file.is_some() && m.username.is_none() {
-            return invalid("mqtt.password_file requires mqtt.username".into());
+        if b.password_file.is_some() && b.username.is_none() {
+            return invalid("broker.password_file requires broker.username".into());
         }
-        for (key, topic) in [
-            ("mqtt.topic", &m.topic),
-            ("mqtt.monitor_topic", &m.monitor_topic),
-        ] {
+        let (player, republish) = (&self.player.topic, &self.republish.topic);
+        for (key, topic) in [("player.topic", player), ("republish.topic", republish)] {
             if !is_plain_topic(topic) {
                 return invalid(format!(
                     "{key} must be a non-empty topic without wildcards or leading/trailing '/'"
                 ));
             }
         }
-        if m.monitor_topic == m.topic || m.monitor_topic.starts_with(&format!("{}/", m.topic)) {
+        if republish == player || republish.starts_with(&format!("{player}/")) {
             return invalid(
-                "mqtt.monitor_topic must not be inside mqtt.topic: the service subscribes to \
-                 <topic>/# and would receive its own messages"
+                "republish.topic must not be inside player.topic: the service subscribes to \
+                 <player.topic>/# and would receive its own messages"
                     .into(),
             );
-        }
-
-        let si = self.player.stats_interval;
-        if !(si == 0.0 || (0.5..=60.0).contains(&si)) {
-            return invalid("player.stats_interval must be 0 (off) or between 0.5 and 60".into());
         }
 
         let bp = &self.web.base_path;
@@ -245,6 +262,22 @@ impl Config {
         }
         Ok(())
     }
+}
+
+/// Explains how to update a file written for 0.1, whose `[mqtt]` section and
+/// `player.stats_interval` were replaced.
+fn old_layout(text: &str) -> Option<String> {
+    let table: toml::Table = toml::from_str(text).ok()?;
+    let old_stats_interval = table
+        .get("player")
+        .and_then(|p| p.as_table())
+        .is_some_and(|p| p.contains_key("stats_interval"));
+    (table.contains_key("mqtt") || old_stats_interval).then(|| {
+        "this file uses the 0.1 layout: move [mqtt] host, port, username, password_file and \
+         client_id to [broker], mqtt.topic to player.topic and mqtt.monitor_topic to \
+         republish.topic, and delete player.stats_interval (Shairport Sync now publishes it)"
+            .to_string()
+    })
 }
 
 fn is_plain_topic(topic: &str) -> bool {
@@ -280,24 +313,27 @@ mod tests {
     fn overrides_apply() {
         let c = Config::parse(
             r#"
-            [mqtt]
-            host = "broker.example"
+            [broker]
+            host = "broker.example.com"
             username = "monitor"
             password_file = "/run/secret"
             [player]
-            stats_interval = 0
+            topic = "kitchen"
+            [republish]
+            topic = "kitchen-monitor"
             [web]
             listen = "0.0.0.0:9000"
             base_path = ""
             "#,
         )
         .unwrap();
-        assert_eq!(c.mqtt.host, "broker.example");
+        assert_eq!(c.broker.host, "broker.example.com");
         assert_eq!(
-            c.mqtt.password_file.as_deref(),
+            c.broker.password_file.as_deref(),
             Some(Path::new("/run/secret"))
         );
-        assert_eq!(c.player.stats_interval, 0.0);
+        assert_eq!(c.player.topic, "kitchen");
+        assert_eq!(c.republish.topic, "kitchen-monitor");
         assert_eq!(c.web.listen.port(), 9000);
         assert_eq!(c.web.base_path, "");
     }
@@ -305,7 +341,7 @@ mod tests {
     #[test]
     fn unknown_key_is_rejected() {
         assert!(matches!(
-            Config::parse("[mqtt]\nhots = \"x\""),
+            Config::parse("[broker]\nhots = \"x\""),
             Err(ConfigError::Parse { .. })
         ));
     }
@@ -313,18 +349,17 @@ mod tests {
     #[test]
     fn wrong_type_is_rejected() {
         assert!(matches!(
-            Config::parse("[mqtt]\nport = \"x\""),
+            Config::parse("[broker]\nport = \"x\""),
             Err(ConfigError::Parse { .. })
         ));
     }
 
     #[test]
     fn invalid_values_are_rejected() {
-        assert!(invalid("[mqtt]\ntopic = \"a/#\"").contains("mqtt.topic"));
-        assert!(invalid("[mqtt]\nmonitor_topic = \"shairport/mon\"").contains("inside"));
-        assert!(invalid("[mqtt]\nmonitor_topic = \"shairport\"").contains("inside"));
-        assert!(invalid("[mqtt]\npassword_file = \"/x\"").contains("username"));
-        assert!(invalid("[player]\nstats_interval = 0.2").contains("stats_interval"));
+        assert!(invalid("[player]\ntopic = \"a/#\"").contains("player.topic"));
+        assert!(invalid("[republish]\ntopic = \"shairport/mon\"").contains("inside"));
+        assert!(invalid("[republish]\ntopic = \"shairport\"").contains("inside"));
+        assert!(invalid("[broker]\npassword_file = \"/x\"").contains("username"));
         assert!(invalid("[web]\nbase_path = \"airplay\"").contains("base_path"));
         assert!(invalid("[web]\nbase_path = \"/airplay/\"").contains("base_path"));
         assert!(invalid("[history]\nwindow_secs = 0").contains("window_secs"));
@@ -333,8 +368,26 @@ mod tests {
     }
 
     #[test]
-    fn monitor_topic_sharing_a_prefix_is_fine() {
-        Config::parse("[mqtt]\nmonitor_topic = \"shairport-monitor\"").unwrap();
+    fn republish_topic_sharing_a_prefix_is_fine() {
+        Config::parse("[republish]\ntopic = \"shairport-monitor\"").unwrap();
+    }
+
+    #[test]
+    fn old_layout_says_how_to_update() {
+        for old in [
+            "[mqtt]\nhost = \"localhost\"",
+            "[player]\nstats_interval = 2.0",
+        ] {
+            let msg = invalid(old);
+            assert!(msg.contains("0.1 layout"), "{old}: {msg}");
+            assert!(msg.contains("[broker]"), "{old}: {msg}");
+        }
+    }
+
+    #[test]
+    fn default_port_is_not_8088() {
+        assert_eq!(Config::default().web.listen.port(), DEFAULT_PORT);
+        assert_ne!(DEFAULT_PORT, 8088);
     }
 
     #[test]
@@ -344,7 +397,7 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
-        std::fs::write(&path, "[mqtt]\nport = \"x\"").unwrap();
+        std::fs::write(&path, "[broker]\nport = \"x\"").unwrap();
         let err = Config::load(&path).unwrap_err();
         assert!(err.to_string().contains(path.to_str().unwrap()));
     }

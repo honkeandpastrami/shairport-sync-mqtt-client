@@ -36,7 +36,7 @@ const COMMAND_CAPACITY: usize = 8;
 pub fn run(args: &ServeArgs) -> Result<()> {
     let config = Config::load(&args.config)?;
     let credentials_dir = std::env::var_os("CREDENTIALS_DIRECTORY").map(std::path::PathBuf::from);
-    let password = mqtt::resolve_password(&config.mqtt, credentials_dir.as_deref())?;
+    let password = mqtt::resolve_password(&config.broker, credentials_dir.as_deref())?;
     let (store, events) = EventStore::open(&config.events.path, config.events.keep)?;
 
     tokio::runtime::Builder::new_current_thread()
@@ -76,8 +76,8 @@ async fn serve(
 
     tracing::info!(
         version = crate::VERSION,
-        broker = %format!("{}:{}", config.mqtt.host, config.mqtt.port),
-        topic = %config.mqtt.topic,
+        broker = %format!("{}:{}", config.broker.host, config.broker.port),
+        topic = %config.player.topic,
         "starting"
     );
 
@@ -90,7 +90,7 @@ async fn serve(
         AsyncClient::new(mqtt::options(&config, password), MQTT_REQUEST_CAPACITY);
     let republisher = tokio::spawn(republish::run(
         client.clone(),
-        Republisher::new(&config.mqtt.monitor_topic),
+        Republisher::new(&config.republish.topic),
         snapshot_rx.clone(),
         stopped(stop_rx.clone()),
     ));
@@ -108,7 +108,7 @@ async fn serve(
     let link = tokio::spawn(mqtt::run(
         client.clone(),
         eventloop,
-        Topics::new(&config.mqtt),
+        Topics::new(&config),
         input_tx.clone(),
         link_stop,
     ));
@@ -131,7 +131,7 @@ async fn serve(
     let (commands_tx, commands_rx) = mpsc::channel(COMMAND_CAPACITY);
     tokio::spawn(forward_commands(
         client,
-        format!("{}/remote", config.mqtt.topic),
+        format!("{}/remote", config.player.topic),
         commands_rx,
     ));
 

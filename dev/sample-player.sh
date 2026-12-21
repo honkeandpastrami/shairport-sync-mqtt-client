@@ -19,7 +19,7 @@ pub() { mosquitto_pub -h "$host" -q 1 "$@"; }
 retain() { pub -r -t "$topic/$1" -m "$2"; }
 
 retain status online
-retain instance "{\"v\":1,\"instance\":\"$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')\",\"pid\":1234,\"start_time\":$(date +%s),\"version\":\"5.8.3\",\"backend\":\"alsa\"}"
+retain instance "{\"v\":1,\"instance\":\"$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')\",\"pid\":1234,\"start_time\":$(date +%s),\"version\":\"5.8.3\",\"backend\":\"alsa\",\"stats_interval\":2}"
 retain session_source "$session/Classic/ALAC/44100/S16_LE/2"
 retain session_output "$session/44100/S32_LE/2"
 retain device_state playing
