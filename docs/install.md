@@ -43,7 +43,9 @@ The page listens on `127.0.0.1:8088` only. To open it from other devices, put ng
 
 ## 4. Broker password (optional)
 
-Only if your broker uses accounts. Put the password in a file only root can read (type it, then Ctrl-D), and hand it to the service as a systemd credential:
+Skip this unless your broker requires accounts. It's a one-time setup: the password is saved in a root-only file, and systemd hands it to the service on every start, with no login or prompt.
+
+Save the password (the first command waits for you to type it, then Ctrl-D, so it stays out of shell history), and register the file as a systemd credential:
 
 ```sh
 sudo sh -c 'umask 077; cat > /etc/shairport-sync-mqtt-client/mqtt-password'
