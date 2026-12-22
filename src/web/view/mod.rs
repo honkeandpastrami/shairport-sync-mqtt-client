@@ -147,6 +147,7 @@ pub fn page(ctx: &Ctx, title: &str, zones: &[(Zone, String)]) -> Html {
                 link rel="stylesheet" href=(ctx.asset("style.css"));
                 script src=(HTMX.0) integrity=(HTMX.1) crossorigin="anonymous" defer {}
                 script src=(HTMX_SSE.0) integrity=(HTMX_SSE.1) crossorigin="anonymous" defer {}
+                script src=(ctx.asset("connection.js")) defer {}
             }
             body hx-ext="sse" sse-connect=(format!("{}/sse", ctx.base)) {
                 div.container {
@@ -177,6 +178,39 @@ pub fn page(ctx: &Ctx, title: &str, zones: &[(Zone, String)]) -> Html {
                         }
                     }
                 }
+                (unreachable(true))
+            }
+        }
+    }
+}
+
+/// Covers the page while the server can't be reached.
+fn unreachable(hidden: bool) -> Html {
+    html! {
+        div.unreachable role="alert" hidden[hidden] {
+            span.pill data-accent="red" { span.dot {} "Server unreachable" }
+        }
+    }
+}
+
+/// The offline page. It is shown with no server to load anything from, so its
+/// style and script are inline.
+pub fn offline(title: &str) -> Html {
+    html! {
+        (DOCTYPE)
+        html lang="en" {
+            head {
+                meta charset="utf-8";
+                meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover";
+                title { (title) }
+                meta name="theme-color" content="#0d0e11";
+                meta name="color-scheme" content="dark";
+                // XSS-SAFETY: our own files, embedded at build time.
+                style { (Html::from_already_escaped(include_str!("../../../assets/style.css").into())) }
+            }
+            body {
+                (unreachable(false))
+                script { (Html::from_already_escaped(include_str!("../../../assets/connection.js").into())) }
             }
         }
     }

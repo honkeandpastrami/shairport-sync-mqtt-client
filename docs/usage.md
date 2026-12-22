@@ -30,6 +30,8 @@ The fault chips count the latest window. "Dropouts in 10 min" sums them over the
 
 On iPhone or iPad, Share → Add to Home Screen installs it as an app.
 
+When the server can't be reached, for example away from home, the page shows "Server unreachable" and comes back by itself once it can. To show that when the app is opened while away, the phone must have opened it once at home, over HTTPS ([deployment.md](deployment.md#nginx)).
+
 ## CLI
 
 ```sh
@@ -75,4 +77,5 @@ Every path is under `web.base_path`.
 | `POST /cmd/{action}` | `action` is `play`, `pause`, `playpause`, `next`, `prev` or `stop`. 204 when sent; 409 when the player is down, stopped or unknown; 503 when the MQTT client is gone. |
 | `GET /healthz` | 200 when the service runs and is connected to the broker, else 503. |
 | `GET /sse` | Server-sent events that keep the page current. |
+| `GET /offline`, `GET /sw.js` | The page shown when the server can't be reached, and the service worker that stores it. |
 | `GET /cover` | The current cover art; 404 when there is none. |
