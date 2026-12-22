@@ -19,17 +19,29 @@ const MIN_SYNC_BOUND_MS: f64 = 2.0;
 const MIN_QUEUE_BOUND_MS: f64 = 20.0;
 /// Gap between the top and bottom gridlines and the edges, in plot units.
 const INSET: f64 = 4.0;
+/// How often the time axis moves while no points arrive, seconds. Moving it on
+/// every tick would send the page an update a second for nothing.
+const IDLE_STEP_SECS: f64 = 10.0;
 /// Height of a fault tick, in plot units.
 const TICK: f64 = 12.0;
 
-/// The smallest 1, 2 or 5 × 10^k that is at least `v`, so tick labels are round.
+/// Axis ends, × 10^k. Close enough together that a value just past one doesn't
+/// flatten the plot, and round enough for tick labels.
+const STEPS: [f64; 10] = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0];
+
+/// The smallest of `STEPS` × 10^k that is at least `v`.
 fn nice(v: f64) -> f64 {
     let mag = 10f64.powf(v.log10().floor());
-    [1.0, 2.0, 5.0, 10.0]
+    STEPS
         .into_iter()
         .map(|m| m * mag)
         .find(|&b| b >= v - 1e-9)
         .unwrap_or(10.0 * mag)
+}
+
+/// A tick's number, with a decimal only when it needs one: "2", "2.5".
+fn tick(v: f64) -> String {
+    num::fixed(v, usize::from((v - v.round()).abs() > 1e-9))
 }
 
 /// Contiguous runs of points where `f` is known. A missing value breaks the run.
@@ -54,7 +66,7 @@ fn line(xy: &[String]) -> String {
     }
 }
 
-pub fn plot(points: &[Point], window_secs: u64) -> Html {
+pub fn plot(points: &[Point], window_secs: u64, now: f64) -> Html {
     let sync: Vec<f64> = points.iter().filter_map(|p| p.sync_error_ms).collect();
     let sync_bound = nice(sync.iter().fold(MIN_SYNC_BOUND_MS, |b, v| b.max(v.abs())));
     let queue_top = nice(
@@ -63,7 +75,8 @@ pub fn plot(points: &[Point], window_secs: u64) -> Html {
             .filter_map(|p| p.max_dac_queue_ms)
             .fold(MIN_QUEUE_BOUND_MS, f64::max),
     );
-    let end = points.last().map_or(0.0, |p| p.ts);
+    let idle_end = (now / IDLE_STEP_SECS).floor() * IDLE_STEP_SECS;
+    let end = points.last().map_or(idle_end, |p| p.ts.max(idle_end));
     let window = window_secs.max(1) as f64;
     let x = |ts: f64| W - (end - ts) / window * W;
     let (top, bottom) = (INSET, H - INSET);
@@ -107,15 +120,11 @@ pub fn plot(points: &[Point], window_secs: u64) -> Html {
         .map(|p| x(p.ts))
         .collect();
 
+    // The direction goes under the number, to leave the width to the plot.
     let sync_label = |v: f64| {
-        let n = num::fixed(v.abs(), 0);
-        if v > 0.0 {
-            format!("{n} ms late")
-        } else {
-            format!("{n} ms early")
-        }
+        html! { (tick(v.abs())) " ms" br; (if v > 0.0 { "late" } else { "early" }) }
     };
-    let queue_label = |v: f64| format!("{} ms", num::fixed(v, 0));
+    let queue_label = |v: f64| format!("{} ms", tick(v));
     // Tick positions as a percentage of the height, for the HTML labels.
     let pct = |y: f64| format!("top: {:.2}%", y / H * 100.0);
     html! {

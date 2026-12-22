@@ -340,7 +340,10 @@ fn ticks_push_only_when_rendered_text_changes() {
     assert!(changed[0].1.contains("2 min ago"));
     // Same text: nothing to push.
     assert!(cache.update(&idle_at(NOW + 2.0)).is_empty());
-    assert!(cache.update(&idle_at(NOW + 30.0)).is_empty());
+    // The plot's time axis moves on, in 10 s steps.
+    let names = |changed: Vec<(Zone, String)>| changed.into_iter().map(|(z, _)| z);
+    assert!(names(cache.update(&idle_at(NOW + 30.0))).eq([Zone::Stats]));
+    assert!(cache.update(&idle_at(NOW + 39.0)).is_empty());
 }
 
 #[test]

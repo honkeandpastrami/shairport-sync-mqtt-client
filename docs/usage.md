@@ -6,7 +6,7 @@
 
 ### Plot
 
-Left axis: DAC queue, low to high per window, with a line on the low. Right axis: sync error. A red tick marks a window with dropouts.
+Left axis: DAC queue, low to high per window, with a line on the low. Right axis: sync error. A red tick marks a window with dropouts. A gap is time when nothing played, or no statistics arrived.
 
 ### Figures
 

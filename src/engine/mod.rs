@@ -333,6 +333,14 @@ impl Engine {
         };
         let previous = std::mem::replace(&mut self.conditions, current);
 
+        // Time not playing is a gap in the plot. It is marked at both ends,
+        // because a session's last stats can arrive after playing stops. A
+        // stall ends with stats, which are already in the history by now.
+        let playing = |c: Conditions| c.state == PlayerState::Playing;
+        if playing(current) != playing(previous) && previous.state != PlayerState::Stalled {
+            self.history.push_gap(now.mono, now.unix());
+        }
+
         if current.state == PlayerState::Stalled && previous.state != PlayerState::Stalled {
             let secs = self.stats_silence(now).as_secs();
             out.push(self.event(

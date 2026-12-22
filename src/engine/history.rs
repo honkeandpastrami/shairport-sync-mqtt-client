@@ -42,6 +42,25 @@ impl History {
         self.trim(now);
     }
 
+    /// Ends the line at `at`: the points after it are not joined to those
+    /// before. A gap is a point with no values. Nothing to do when no line is
+    /// open.
+    pub fn push_gap(&mut self, at: Instant, ts: f64) {
+        let open = |p: &Point| p.sync_error_ms.is_some() || p.min_dac_queue_ms.is_some();
+        if !self.points.back().is_some_and(open) {
+            return;
+        }
+        self.push(Point {
+            at,
+            ts,
+            sync_error_ms: None,
+            min_dac_queue_ms: None,
+            max_dac_queue_ms: None,
+            level: None,
+            faults: 0,
+        });
+    }
+
     /// Drops points older than the span.
     pub fn trim(&mut self, now: Instant) {
         while self
