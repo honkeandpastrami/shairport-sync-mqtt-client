@@ -1,10 +1,9 @@
 //! The page's zones. Each renders to one element whose id is the zone name,
 //! which is also its SSE event name, so a push replaces it in place.
 //!
-//! The spec's `action` and `stats` zones are each split in two so that the
-//! parts that change every second (the status box during a stall, the
-//! "updated N s ago" label) are pushed without the rest: re-sending the cover
-//! would collapse it if enlarged, and re-sending the plot is wasteful.
+//! The spec's `action` zone is split in two so that the status box, which
+//! changes every second during a stall, is pushed without the rest:
+//! re-sending the cover would collapse it if enlarged.
 
 use maud::{Html, html};
 
@@ -20,17 +19,15 @@ pub enum Zone {
     Title,
     Action,
     Status,
-    StatsLabel,
     Stats,
     Events,
 }
 
 impl Zone {
-    pub const ALL: [Zone; 6] = [
+    pub const ALL: [Zone; 5] = [
         Zone::Title,
         Zone::Action,
         Zone::Status,
-        Zone::StatsLabel,
         Zone::Stats,
         Zone::Events,
     ];
@@ -41,7 +38,6 @@ impl Zone {
             Self::Title => "title",
             Self::Action => "action",
             Self::Status => "status",
-            Self::StatsLabel => "stats-label",
             Self::Stats => "stats",
             Self::Events => "events",
         }
@@ -55,7 +51,6 @@ pub fn render(zone: Zone, ctx: &Ctx, s: &Snapshot) -> Html {
         Zone::Title => title(ctx, s),
         Zone::Action => action(ctx, s),
         Zone::Status => status(s),
-        Zone::StatsLabel => stats_label(ctx, s),
         Zone::Stats => stats(ctx, s),
         Zone::Events => events(ctx, s),
     }
@@ -180,19 +175,6 @@ pub(super) fn span_text(secs: u64) -> String {
         format!("{} min", secs / 60)
     } else {
         format!("{secs} s")
-    }
-}
-
-fn stats_label(ctx: &Ctx, s: &Snapshot) -> Html {
-    let active = present(s).active;
-    let text = match (active, s.last_stats) {
-        (true, Some(t)) => format!("Updated {}", timefmt::relative(t, s.at, &ctx.tz)),
-        (true, None) => "Waiting for statistics".to_string(),
-        (false, Some(t)) => format!("Last known, at {}", timefmt::moment(t, s.at, &ctx.tz)),
-        (false, None) => "No statistics yet".to_string(),
-    };
-    html! {
-        span #stats-label.window-label sse-swap="stats-label" hx-swap=(SWAP) { (text) }
     }
 }
 

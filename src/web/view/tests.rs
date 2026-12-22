@@ -211,7 +211,6 @@ fn playing_clean() {
         status.contains("Audio clean")
             && status.contains("No dropouts, resyncs or underruns right now.")
     );
-    assert!(zone(Zone::StatsLabel, &s).contains("Updated 2 s ago"));
     let stats = zone(Zone::Stats, &s);
     for text in [
         "Sync error",
@@ -324,7 +323,6 @@ fn idle() {
             && !action.contains("disabled")
     );
     assert!(zone(Zone::Status, &s).contains("Ready"));
-    assert!(zone(Zone::StatsLabel, &s).contains("Last known, at 20:56"));
     assert!(zone(Zone::Stats, &s).contains("class=\"stats dim\""));
     assert_clean(&page_html(&s));
 }
@@ -395,7 +393,7 @@ fn empty_start() {
     let html = page_html(&s);
     assert_clean(&html);
     assert!(html.contains("Nothing playing") && html.contains("No track information"));
-    assert!(html.contains("No statistics yet") && html.contains("No events yet."));
+    assert!(html.contains("No events yet."));
     assert!(html.contains("Not seen since the monitor started"));
     assert!(!html.contains("class=\"figures\""));
     assert!(!html.contains("<img"), "no cover: placeholder only");

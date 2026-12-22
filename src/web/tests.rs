@@ -294,7 +294,7 @@ fn ticks_push_only_when_rendered_text_changes() {
 }
 
 #[test]
-fn while_playing_only_the_label_ticks() {
+fn while_playing_ticks_push_nothing() {
     let mut cache = ZoneCache::new(ctx());
     cache.update(&Snapshot {
         at: NOW,
@@ -304,7 +304,5 @@ fn while_playing_only_the_label_ticks() {
         at: NOW + 1.0,
         ..playing()
     });
-    let names: Vec<_> = changed.iter().map(|(z, _)| *z).collect();
-    assert_eq!(names, vec![Zone::StatsLabel]);
-    assert!(changed[0].1.contains("Updated 3 s ago"));
+    assert!(changed.is_empty(), "{changed:?}");
 }

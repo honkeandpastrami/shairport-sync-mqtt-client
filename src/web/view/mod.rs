@@ -232,7 +232,6 @@ pub fn page(ctx: &Ctx, title: &str, zones: &[(Zone, String)]) -> Html {
                             details.fold {
                                 summary.card-head {
                                     h2 { "Statistics" }
-                                    (zone(Zone::StatsLabel))
                                     span.chevron { (icons::chevron()) }
                                 }
                                 div.fold-body { (zone(Zone::Stats)) }
