@@ -213,8 +213,8 @@ label.cover:has(input:focus-visible) { outline: 2px solid var(--text); outline-o
 /* Two y axes around one plot: DAC queue left, sync error right. Each axis
    and its title wear their signal's colour. */
 .plot-body { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; }
-.plot-body > .label.queue { grid-column: 1 / 3; color: var(--cyan); margin-bottom: 6px; }
-.plot-body > .label.sync { grid-column: 3; color: var(--violet); margin-bottom: 6px; justify-self: end; white-space: nowrap; }
+.plot-body > .label.queue { grid-area: 1 / 1 / 2 / 4; color: var(--cyan); margin-bottom: 6px; }
+.plot-body > .label.sync { grid-area: 1 / 1 / 2 / 4; color: var(--violet); margin-bottom: 6px; justify-self: end; white-space: nowrap; }
 .plot-x { grid-column: 2; display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); }
 .plot-axis.queue { color: var(--cyan); }
 .plot-axis.sync { color: var(--violet); text-align: left; }
@@ -222,7 +222,9 @@ label.cover:has(input:focus-visible) { outline: 2px solid var(--text); outline-o
   height: 120px;
   font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; text-align: right;
 }
-/* Zero-height rows keep the column as wide as the longest label; `top` places each. */
+/* The titles share the first row, so neither widens an axis column.
+   Zero-height rows keep the column as wide as the longest label; `top` places each,
+   its first line centred on the gridline. */
 .plot-axis span { display: block; position: relative; height: 0; line-height: 1; transform: translateY(-.5em); white-space: nowrap; }
 .plot { display: block; min-width: 0; }
 .plot .grid { stroke: rgba(255,255,255,.08); vector-effect: non-scaling-stroke; }

@@ -397,6 +397,54 @@ fn history_is_kept_across_sessions() {
     assert_eq!(h.snapshot().history.len(), 1);
 }
 
+/// Whether each point in the history has values: `false` is a gap.
+fn plotted(h: &Harness) -> Vec<bool> {
+    let s = h.snapshot();
+    s.history
+        .iter()
+        .map(|p| p.sync_error_ms.is_some())
+        .collect()
+}
+
+#[test]
+fn idle_is_a_gap_in_the_history() {
+    let mut h = Harness::playing();
+    h.stats(|_| {});
+    h.live("playing", "0");
+    // The session's final stats, after playing stopped.
+    h.stats(|_| {});
+    h.ticks(60);
+    h.live("playing", "1");
+    h.stats(|_| {});
+    assert_eq!(plotted(&h), [true, false, true, false, true]);
+}
+
+#[test]
+fn stall_is_a_gap_in_the_history() {
+    let mut h = Harness::playing();
+    h.stats(|_| {});
+    h.ticks(60);
+    assert_eq!(h.state(), PlayerState::Stalled);
+    h.stats(|_| {});
+    h.stats(|_| {});
+    assert_eq!(plotted(&h), [true, false, true, true]);
+}
+
+#[test]
+fn lost_player_and_lost_broker_are_gaps_in_the_history() {
+    let mut h = Harness::playing();
+    h.stats(|_| {});
+    h.live("status", "lost");
+    h.advance(1.0);
+    h.live("status", "online");
+    h.stats(|_| {});
+    h.input(Input::Link(LinkEvent::Disconnected));
+    h.advance(1.0);
+    h.connect();
+    h.stats(|_| {});
+    assert_eq!(plotted(&h), [true, false, true, false, true]);
+}
+
 // Playing events
 
 #[test]
