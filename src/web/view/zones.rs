@@ -1,10 +1,5 @@
 //! The page's zones. Each renders to one element whose id is the zone name,
 //! which is also its SSE event name, so a push replaces it in place.
-//!
-//! The spec's `action` and `stats` zones are each split in two so that the
-//! parts that change every second (the status box during a stall, the
-//! "updated N s ago" label) are pushed without the rest: re-sending the cover
-//! would collapse it if enlarged, and re-sending the plot is wasteful.
 
 use maud::{Html, html};
 
@@ -19,43 +14,33 @@ use crate::snapshot::Snapshot;
 pub enum Zone {
     Title,
     Action,
-    Status,
-    StatsLabel,
     Stats,
     Events,
 }
 
 impl Zone {
-    pub const ALL: [Zone; 6] = [
-        Zone::Title,
-        Zone::Action,
-        Zone::Status,
-        Zone::StatsLabel,
-        Zone::Stats,
-        Zone::Events,
-    ];
+    pub const ALL: [Zone; 4] = [Zone::Title, Zone::Action, Zone::Stats, Zone::Events];
 
     /// Element id and SSE event name.
     pub fn name(self) -> &'static str {
         match self {
             Self::Title => "title",
             Self::Action => "action",
-            Self::Status => "status",
-            Self::StatsLabel => "stats-label",
             Self::Stats => "stats",
             Self::Events => "events",
         }
     }
 }
 
-const SWAP: &str = "outerHTML";
+/// No settle delay: htmx starts listening on a swapped-in zone only once it
+/// has settled, 20 ms later by default, and an update arriving before that is
+/// lost.
+const SWAP: &str = "outerHTML settle:0ms";
 
 pub fn render(zone: Zone, ctx: &Ctx, s: &Snapshot) -> Html {
     match zone {
         Zone::Title => title(ctx, s),
         Zone::Action => action(ctx, s),
-        Zone::Status => status(s),
-        Zone::StatsLabel => stats_label(ctx, s),
         Zone::Stats => stats(ctx, s),
         Zone::Events => events(ctx, s),
     }
@@ -96,7 +81,7 @@ fn title(ctx: &Ctx, s: &Snapshot) -> Html {
                 h1 { (s.player) }
                 p.subtitle { (subtitle) }
             }
-            div.pill {
+            div.pill role="status" {
                 span.dot {}
                 span { (p.pill) }
             }
@@ -159,40 +144,12 @@ fn action(ctx: &Ctx, s: &Snapshot) -> Html {
     }
 }
 
-fn status(s: &Snapshot) -> Html {
-    let p = present(s);
-    html! {
-        div #status.status-box role="status" data-accent=(p.accent.as_str()) sse-swap="status" hx-swap=(SWAP) {
-            span.dot {}
-            div {
-                p.status-head { (p.head) }
-                @if !p.body.is_empty() {
-                    p.status-body { (p.body) }
-                }
-            }
-        }
-    }
-}
-
 /// "10 min", "30 s".
 pub(super) fn span_text(secs: u64) -> String {
     if secs >= 60 {
         format!("{} min", secs / 60)
     } else {
         format!("{secs} s")
-    }
-}
-
-fn stats_label(ctx: &Ctx, s: &Snapshot) -> Html {
-    let active = present(s).active;
-    let text = match (active, s.last_stats) {
-        (true, Some(t)) => format!("Updated {}", timefmt::relative(t, s.at, &ctx.tz)),
-        (true, None) => "Waiting for statistics".to_string(),
-        (false, Some(t)) => format!("Last known, at {}", timefmt::moment(t, s.at, &ctx.tz)),
-        (false, None) => "No statistics yet".to_string(),
-    };
-    html! {
-        span #stats-label.window-label sse-swap="stats-label" hx-swap=(SWAP) { (text) }
     }
 }
 

@@ -12,7 +12,7 @@ use jiff::tz::TimeZone;
 use maud::{DOCTYPE, Html, html};
 
 use crate::config;
-use crate::engine::health::{Cause, Level};
+use crate::engine::health::{Cause, Health, Level};
 use crate::engine::state::PlayerState;
 use crate::snapshot::Snapshot;
 pub use zones::{Zone, render as render_zone};
@@ -33,8 +33,8 @@ impl Ctx {
     }
 }
 
-/// Accent colour of a state, used by the pill, the status box, the plot and
-/// the background glow.
+/// Accent colour of a state, used by the pill, the plot and the background
+/// glow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Accent {
     Green,
@@ -56,10 +56,10 @@ impl Accent {
 
 /// The state → presentation table.
 pub struct Presentation {
-    pub pill: &'static str,
+    /// The page's one status: the state, or what is wrong while playing. At
+    /// most two words.
+    pub pill: String,
     pub accent: Accent,
-    pub head: String,
-    pub body: String,
     /// Transport controls are disabled.
     pub controls_disabled: bool,
     /// Playback is in progress (pause button, "Now playing").
@@ -67,112 +67,42 @@ pub struct Presentation {
 }
 
 pub fn present(s: &Snapshot) -> Presentation {
-    let health = s.health.as_ref();
-    let p = |pill, accent, head: &str, body: &str, disabled| Presentation {
-        pill,
-        accent,
-        head: head.into(),
-        body: body.into(),
-        controls_disabled: disabled,
-        active: false,
-    };
-    match s.state {
-        PlayerState::Playing => {
-            let (accent, head, body) = match health {
-                Some(h) => {
-                    let accent = match h.level {
-                        Level::Clean => Accent::Green,
-                        Level::Degraded => Accent::Amber,
-                        Level::Faulty => Accent::Red,
-                    };
-                    (accent, h.reason.clone(), explain(s, h.cause))
-                }
-                None => (Accent::Green, "Playing".into(), String::new()),
-            };
-            Presentation {
-                pill: "Playing",
-                accent,
-                head,
-                body,
-                controls_disabled: false,
-                active: true,
-            }
-        }
-        PlayerState::Stalled => Presentation {
-            pill: "Stalled",
-            accent: Accent::Amber,
-            head: health.map_or_else(|| "No statistics".into(), |h| h.reason.clone()),
-            body: String::new(),
-            controls_disabled: false,
-            active: true,
+    let (pill, accent) = match s.state {
+        PlayerState::Playing => match &s.health {
+            Some(h) if h.level == Level::Degraded => (problem(h), Accent::Amber),
+            Some(h) if h.level == Level::Faulty => (problem(h), Accent::Red),
+            _ => ("Playing", Accent::Green),
         },
-        PlayerState::Idle => p("Idle", Accent::Neutral, "Ready", "Nothing playing.", false),
-        PlayerState::Stopped => p(
-            "Stopped",
-            Accent::Neutral,
-            "Stopped",
-            "shairport-sync was stopped cleanly.",
-            true,
+        PlayerState::Stalled => ("Stalled", Accent::Amber),
+        PlayerState::Idle => ("Idle", Accent::Neutral),
+        PlayerState::Stopped => ("Stopped", Accent::Neutral),
+        PlayerState::Down => ("Down", Accent::Red),
+        PlayerState::Unknown if s.broker_connected => ("Unknown", Accent::Neutral),
+        PlayerState::Unknown => ("No broker", Accent::Neutral),
+    };
+    Presentation {
+        pill: pill.to_string(),
+        accent,
+        controls_disabled: matches!(
+            s.state,
+            PlayerState::Down | PlayerState::Stopped | PlayerState::Unknown
         ),
-        PlayerState::Down => p("Down", Accent::Red, "Connection lost", "", true),
-        PlayerState::Unknown if s.broker_connected => p(
-            "Unknown",
-            Accent::Neutral,
-            "Waiting for the player",
-            "Connected to the MQTT broker, but no status from shairport-sync yet.",
-            true,
-        ),
-        PlayerState::Unknown => p(
-            "Unknown",
-            Accent::Neutral,
-            "Monitor not connected",
-            "The monitor can't reach the MQTT broker.",
-            true,
-        ),
+        active: matches!(s.state, PlayerState::Playing | PlayerState::Stalled),
     }
 }
 
-/// The figure behind a health verdict while playing, if there is one.
-/// Facts only: the head already names the problem.
-fn explain(s: &Snapshot, cause: Cause) -> String {
-    let f = s.figures.as_ref();
-    match cause {
-        Cause::ClockNotReady => {
-            let status = s
-                .clock_status
-                .as_deref()
-                .unwrap_or("unknown")
-                .replace('_', " ");
-            format!("The AirPlay 2 timing clock is \"{status}\".")
+/// A health problem in at most two words.
+fn problem(h: &Health) -> &str {
+    match h.cause {
+        Cause::ClockNotReady => "Clock error",
+        Cause::DeviceBusy => "Device busy",
+        Cause::BufferLow => "Low buffer",
+        Cause::SyncErrorHigh => "Sync error",
+        Cause::DeviceNotPlaying => "No output",
+        // Already short: "2 dropouts", "Muted".
+        Cause::Dropouts | Cause::Muted | Cause::ConnectionLost | Cause::Stalled | Cause::Clean => {
+            &h.reason
         }
-        Cause::BufferLow => match f.and_then(|f| f.min_dac_queue_ms) {
-            Some(ms) => format!(
-                "The output device's buffer fell to {} ms.",
-                num::fixed(ms, 0)
-            ),
-            None => String::new(),
-        },
-        Cause::SyncErrorHigh => match f.and_then(|f| f.avg_sync_error_ms) {
-            Some(ms) => format!(
-                "Playback is {} ms away from its target time.",
-                num::fixed(ms.abs(), 1)
-            ),
-            None => String::new(),
-        },
-        Cause::Dropouts => match f {
-            Some(f) if f.faults.total() > 0 => format!(
-                "{} in the last {} s.",
-                f.faults.kinds().join(", "),
-                f.window_secs.round() as u64
-            ),
-            _ => "Audible faults in the latest statistics.".into(),
-        },
-        Cause::Clean => "No dropouts, resyncs or underruns right now.".into(),
-        Cause::DeviceBusy
-        | Cause::Muted
-        | Cause::DeviceNotPlaying
-        | Cause::ConnectionLost
-        | Cause::Stalled => String::new(),
     }
 }
 
@@ -224,7 +154,6 @@ pub fn page(ctx: &Ctx, title: &str, zones: &[(Zone, String)]) -> Html {
                     div.zones {
                         section.card.action-card aria-label="Now playing and controls" {
                             (zone(Zone::Action))
-                            (zone(Zone::Status))
                         }
                         // Folded at first. The zones inside are swapped, the
                         // <details> is not, so it stays as the user left it.
@@ -232,7 +161,6 @@ pub fn page(ctx: &Ctx, title: &str, zones: &[(Zone, String)]) -> Html {
                             details.fold {
                                 summary.card-head {
                                     h2 { "Statistics" }
-                                    (zone(Zone::StatsLabel))
                                     span.chevron { (icons::chevron()) }
                                 }
                                 div.fold-body { (zone(Zone::Stats)) }

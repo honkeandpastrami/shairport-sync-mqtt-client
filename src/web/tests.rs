@@ -62,7 +62,7 @@ async fn page_is_complete_without_sse() {
     let r = send(&a, "GET", "/airplay/").await;
     assert_eq!(r.status(), StatusCode::OK);
     let html = body(r).await;
-    assert!(html.contains("Audio clean") && html.contains("Recent events"));
+    assert!(html.contains(">Playing<") && html.contains("Recent events"));
     let r = send(&a, "GET", "/airplay").await;
     assert_eq!(r.status(), StatusCode::PERMANENT_REDIRECT);
     assert_eq!(r.headers()[header::LOCATION], "/airplay/");
@@ -248,7 +248,7 @@ async fn sse_sends_every_zone_on_connect() {
         text.push_str(std::str::from_utf8(frame.data_ref().unwrap()).unwrap());
     }
     assert!(
-        text.contains("event: status\ndata: <div class=\"status-box\" id=\"status\""),
+        text.contains("event: title\ndata: <header class=\"title\" id=\"title\""),
         "{text}"
     );
 }
@@ -294,7 +294,7 @@ fn ticks_push_only_when_rendered_text_changes() {
 }
 
 #[test]
-fn while_playing_only_the_label_ticks() {
+fn while_playing_ticks_push_nothing() {
     let mut cache = ZoneCache::new(ctx());
     cache.update(&Snapshot {
         at: NOW,
@@ -304,7 +304,5 @@ fn while_playing_only_the_label_ticks() {
         at: NOW + 1.0,
         ..playing()
     });
-    let names: Vec<_> = changed.iter().map(|(z, _)| *z).collect();
-    assert_eq!(names, vec![Zone::StatsLabel]);
-    assert!(changed[0].1.contains("Updated 3 s ago"));
+    assert!(changed.is_empty(), "{changed:?}");
 }

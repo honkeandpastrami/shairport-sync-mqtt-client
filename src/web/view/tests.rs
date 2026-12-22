@@ -205,13 +205,8 @@ fn playing_clean() {
     assert!(action.contains(r#"aria-label="Pause""#) && action.contains("/airplay/cmd/pause"));
     assert!(!action.contains("disabled"));
     assert!(action.contains(r#"src="/airplay/cover?h=0123456789abcdef""#));
-    let status = zone(Zone::Status, &s);
-    assert!(status.contains(r#"role="status""#));
-    assert!(
-        status.contains("Audio clean")
-            && status.contains("No dropouts, resyncs or underruns right now.")
-    );
-    assert!(zone(Zone::StatsLabel, &s).contains("Updated 2 s ago"));
+    assert_eq!(html.matches(r#"role="status""#).count(), 1, "one status");
+    assert!(!html.contains("Audio clean"));
     let stats = zone(Zone::Stats, &s);
     for text in [
         "Sync error",
@@ -260,9 +255,8 @@ fn playing_degraded() {
     let f = s.figures.as_mut().unwrap();
     f.faults.missing_packets = Some(2);
     s.history_faults = 2;
-    let status = zone(Zone::Status, &s);
-    assert!(status.contains(r#"data-accent="amber""#));
-    assert!(status.contains("2 dropouts") && status.contains("Missing packets in the last 2 s."));
+    let title = zone(Zone::Title, &s);
+    assert!(title.contains(r#"data-accent="amber""#) && title.contains(">2 dropouts<"));
     let stats = zone(Zone::Stats, &s);
     assert!(
         stats.contains(r#"<span class="chip warn">Missing packets 2</span>"#),
@@ -278,9 +272,54 @@ fn playing_faulty_is_red() {
         PlayerState::Playing,
         health(Level::Faulty, Cause::DeviceBusy, "Output device busy"),
     );
-    let status = zone(Zone::Status, &s);
-    assert!(status.contains(r#"data-accent="red""#) && status.contains("Output device busy"));
-    assert!(!status.contains("status-body"), "{status}");
+    let title = zone(Zone::Title, &s);
+    assert!(title.contains(r#"data-accent="red""#) && title.contains(">Device busy<"));
+}
+
+#[test]
+fn pill_has_at_most_two_words() {
+    let problem = |level, cause, reason| (PlayerState::Playing, health(level, cause, reason));
+    let mut cases = vec![
+        problem(
+            Level::Faulty,
+            Cause::ClockNotReady,
+            "AirPlay clock not ready",
+        ),
+        problem(Level::Faulty, Cause::DeviceBusy, "Output device busy"),
+        problem(Level::Degraded, Cause::Dropouts, "12 dropouts"),
+        problem(
+            Level::Degraded,
+            Cause::BufferLow,
+            "Output buffer running low",
+        ),
+        problem(Level::Degraded, Cause::SyncErrorHigh, "Sync error high"),
+        problem(Level::Degraded, Cause::Muted, "Muted"),
+        problem(
+            Level::Degraded,
+            Cause::DeviceNotPlaying,
+            "Output device not playing",
+        ),
+        problem(Level::Clean, Cause::Clean, "Audio clean"),
+    ];
+    for state in [
+        PlayerState::Stalled,
+        PlayerState::Idle,
+        PlayerState::Stopped,
+        PlayerState::Down,
+        PlayerState::Unknown,
+    ] {
+        cases.push((state, None));
+    }
+    for (state, health) in cases {
+        for broker_connected in [true, false] {
+            let s = Snapshot {
+                broker_connected,
+                ..with_state(state, health.clone())
+            };
+            let pill = crate::web::view::present(&s).pill;
+            assert!(pill.split_whitespace().count() <= 2, "{pill}");
+        }
+    }
 }
 
 #[test]
@@ -302,11 +341,8 @@ fn stalled() {
         PlayerState::Stalled,
         health(Level::Faulty, Cause::Stalled, "No statistics for 9 s"),
     );
-    assert!(zone(Zone::Title, &s).contains(">Stalled<"));
-    let status = zone(Zone::Status, &s);
-    assert!(status.contains(r#"data-accent="amber""#));
-    assert!(status.contains("No statistics for 9 s"));
-    assert!(!status.contains("status-body"), "{status}");
+    let title = zone(Zone::Title, &s);
+    assert!(title.contains(">Stalled<") && title.contains(r#"data-accent="amber""#));
     assert!(!zone(Zone::Action, &s).contains("disabled"));
     assert_clean(&page_html(&s));
 }
@@ -323,8 +359,6 @@ fn idle() {
             && action.contains(r#"aria-label="Play""#)
             && !action.contains("disabled")
     );
-    assert!(zone(Zone::Status, &s).contains("Ready"));
-    assert!(zone(Zone::StatsLabel, &s).contains("Last known, at 20:56"));
     assert!(zone(Zone::Stats, &s).contains("class=\"stats dim\""));
     assert_clean(&page_html(&s));
 }
@@ -333,7 +367,6 @@ fn idle() {
 fn stopped() {
     let s = with_state(PlayerState::Stopped, None);
     assert!(zone(Zone::Title, &s).contains(">Stopped<"));
-    assert!(zone(Zone::Status, &s).contains("shairport-sync was stopped cleanly."));
     assert_eq!(zone(Zone::Action, &s).matches("disabled").count(), 4);
     assert!(zone(Zone::Stats, &s).contains("class=\"stats dim\""));
     assert_clean(&page_html(&s));
@@ -351,9 +384,6 @@ fn down() {
     let title = zone(Zone::Title, &s);
     assert!(title.contains(">Down<") && title.contains(r#"data-accent="red""#));
     assert!(title.contains("Last seen 20:54 · 3 min ago"));
-    let status = zone(Zone::Status, &s);
-    assert!(status.contains("Connection lost"));
-    assert!(!status.contains("status-body"), "{status}");
     assert_eq!(zone(Zone::Action, &s).matches("disabled").count(), 4);
     let stats = zone(Zone::Stats, &s);
     assert!(stats.contains("class=\"stats dim\"") && stats.contains("Version 5.8.3-dev"));
@@ -364,12 +394,9 @@ fn down() {
 fn unknown() {
     let mut s = with_state(PlayerState::Unknown, None);
     s.broker_connected = false;
-    let status = zone(Zone::Status, &s);
-    assert!(
-        status.contains("Monitor not connected") && status.contains("can't reach the MQTT broker")
-    );
+    assert!(zone(Zone::Title, &s).contains(">No broker<"));
     s.broker_connected = true;
-    assert!(zone(Zone::Status, &s).contains("Waiting for the player"));
+    assert!(zone(Zone::Title, &s).contains(">Unknown<"));
     assert_eq!(zone(Zone::Action, &s).matches("disabled").count(), 4);
 }
 
@@ -395,7 +422,7 @@ fn empty_start() {
     let html = page_html(&s);
     assert_clean(&html);
     assert!(html.contains("Nothing playing") && html.contains("No track information"));
-    assert!(html.contains("No statistics yet") && html.contains("No events yet."));
+    assert!(html.contains("No events yet."));
     assert!(html.contains("Not seen since the monitor started"));
     assert!(!html.contains("class=\"figures\""));
     assert!(!html.contains("<img"), "no cover: placeholder only");
@@ -419,7 +446,7 @@ fn page_shell() {
         );
     }
     // No view transitions: on iOS Safari they tear the page while scrolling.
-    assert!(html.contains(r#"hx-swap="outerHTML""#));
+    assert!(html.contains(r#"hx-swap="outerHTML settle:0ms""#));
     assert!(!html.contains("transition:true"));
     assert!(html.contains("viewport-fit=cover"));
     assert!(
@@ -439,4 +466,13 @@ fn page_shell() {
 fn no_ellipsis_in_the_stylesheet() {
     let css = include_str!("../../../assets/style.css");
     assert!(!css.contains("ellipsis"));
+}
+
+#[test]
+fn zones_swap_without_a_settle_delay() {
+    // With htmx's default 20 ms, the second of two quick updates is lost.
+    for z in Zone::ALL {
+        let html = zone(z, &playing());
+        assert!(html.contains(r#"hx-swap="outerHTML settle:0ms""#), "{html}");
+    }
 }
