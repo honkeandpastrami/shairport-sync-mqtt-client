@@ -1,9 +1,5 @@
 //! The page's zones. Each renders to one element whose id is the zone name,
 //! which is also its SSE event name, so a push replaces it in place.
-//!
-//! The spec's `action` zone is split in two so that the status box, which
-//! changes every second during a stall, is pushed without the rest:
-//! re-sending the cover would collapse it if enlarged.
 
 use maud::{Html, html};
 
@@ -18,26 +14,18 @@ use crate::snapshot::Snapshot;
 pub enum Zone {
     Title,
     Action,
-    Status,
     Stats,
     Events,
 }
 
 impl Zone {
-    pub const ALL: [Zone; 5] = [
-        Zone::Title,
-        Zone::Action,
-        Zone::Status,
-        Zone::Stats,
-        Zone::Events,
-    ];
+    pub const ALL: [Zone; 4] = [Zone::Title, Zone::Action, Zone::Stats, Zone::Events];
 
     /// Element id and SSE event name.
     pub fn name(self) -> &'static str {
         match self {
             Self::Title => "title",
             Self::Action => "action",
-            Self::Status => "status",
             Self::Stats => "stats",
             Self::Events => "events",
         }
@@ -50,7 +38,6 @@ pub fn render(zone: Zone, ctx: &Ctx, s: &Snapshot) -> Html {
     match zone {
         Zone::Title => title(ctx, s),
         Zone::Action => action(ctx, s),
-        Zone::Status => status(s),
         Zone::Stats => stats(ctx, s),
         Zone::Events => events(ctx, s),
     }
@@ -91,7 +78,7 @@ fn title(ctx: &Ctx, s: &Snapshot) -> Html {
                 h1 { (s.player) }
                 p.subtitle { (subtitle) }
             }
-            div.pill {
+            div.pill role="status" {
                 span.dot {}
                 span { (p.pill) }
             }
@@ -149,21 +136,6 @@ fn action(ctx: &Ctx, s: &Snapshot) -> Html {
                 }
                 button.round type="button" aria-label="Next track" hx-post=(cmd("next")) hx-swap="none" disabled[p.controls_disabled] { (icons::next()) }
                 button.round.secondary type="button" aria-label="Stop" hx-post=(cmd("stop")) hx-swap="none" disabled[p.controls_disabled] { (icons::stop()) }
-            }
-        }
-    }
-}
-
-fn status(s: &Snapshot) -> Html {
-    let p = present(s);
-    html! {
-        div #status.status-box role="status" data-accent=(p.accent.as_str()) sse-swap="status" hx-swap=(SWAP) {
-            span.dot {}
-            div {
-                p.status-head { (p.head) }
-                @if !p.body.is_empty() {
-                    p.status-body { (p.body) }
-                }
             }
         }
     }

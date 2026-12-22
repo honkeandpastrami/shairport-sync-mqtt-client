@@ -113,6 +113,7 @@ h1, h2 { margin: 0; }
   font-size: 14px; font-weight: 600;
   color: var(--accent-text);
   flex-shrink: 0;
+  max-width: 40%;
 }
 
 /* Zones */
@@ -184,20 +185,6 @@ label.cover:has(input:focus-visible) { outline: 2px solid var(--text); outline-o
 .round.secondary { color: var(--text-2); }
 .round:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .round:disabled { cursor: default; opacity: .5; }
-
-.status-box {
-  margin-top: auto;
-  display: flex;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-line);
-}
-.status-box .dot { width: 10px; height: 10px; margin-top: 5px; }
-.status-box > div { display: flex; flex-direction: column; gap: 3px; }
-.status-head { font-size: 15px; font-weight: 600; }
-.status-body { font-size: 13px; color: #D6D7DB; }
 
 /* Statistics */
 

@@ -205,12 +205,8 @@ fn playing_clean() {
     assert!(action.contains(r#"aria-label="Pause""#) && action.contains("/airplay/cmd/pause"));
     assert!(!action.contains("disabled"));
     assert!(action.contains(r#"src="/airplay/cover?h=0123456789abcdef""#));
-    let status = zone(Zone::Status, &s);
-    assert!(status.contains(r#"role="status""#));
-    assert!(
-        status.contains("Audio clean")
-            && status.contains("No dropouts, resyncs or underruns right now.")
-    );
+    assert_eq!(html.matches(r#"role="status""#).count(), 1, "one status");
+    assert!(!html.contains("Audio clean"));
     let stats = zone(Zone::Stats, &s);
     for text in [
         "Sync error",
@@ -259,9 +255,8 @@ fn playing_degraded() {
     let f = s.figures.as_mut().unwrap();
     f.faults.missing_packets = Some(2);
     s.history_faults = 2;
-    let status = zone(Zone::Status, &s);
-    assert!(status.contains(r#"data-accent="amber""#));
-    assert!(status.contains("2 dropouts") && status.contains("Missing packets in the last 2 s."));
+    let title = zone(Zone::Title, &s);
+    assert!(title.contains(r#"data-accent="amber""#) && title.contains(">2 dropouts<"));
     let stats = zone(Zone::Stats, &s);
     assert!(
         stats.contains(r#"<span class="chip warn">Missing packets 2</span>"#),
@@ -277,9 +272,8 @@ fn playing_faulty_is_red() {
         PlayerState::Playing,
         health(Level::Faulty, Cause::DeviceBusy, "Output device busy"),
     );
-    let status = zone(Zone::Status, &s);
-    assert!(status.contains(r#"data-accent="red""#) && status.contains("Output device busy"));
-    assert!(!status.contains("status-body"), "{status}");
+    let title = zone(Zone::Title, &s);
+    assert!(title.contains(r#"data-accent="red""#) && title.contains(">Output device busy<"));
 }
 
 #[test]
@@ -301,11 +295,8 @@ fn stalled() {
         PlayerState::Stalled,
         health(Level::Faulty, Cause::Stalled, "No statistics for 9 s"),
     );
-    assert!(zone(Zone::Title, &s).contains(">Stalled<"));
-    let status = zone(Zone::Status, &s);
-    assert!(status.contains(r#"data-accent="amber""#));
-    assert!(status.contains("No statistics for 9 s"));
-    assert!(!status.contains("status-body"), "{status}");
+    let title = zone(Zone::Title, &s);
+    assert!(title.contains(">Stalled<") && title.contains(r#"data-accent="amber""#));
     assert!(!zone(Zone::Action, &s).contains("disabled"));
     assert_clean(&page_html(&s));
 }
@@ -322,7 +313,6 @@ fn idle() {
             && action.contains(r#"aria-label="Play""#)
             && !action.contains("disabled")
     );
-    assert!(zone(Zone::Status, &s).contains("Ready"));
     assert!(zone(Zone::Stats, &s).contains("class=\"stats dim\""));
     assert_clean(&page_html(&s));
 }
@@ -331,7 +321,6 @@ fn idle() {
 fn stopped() {
     let s = with_state(PlayerState::Stopped, None);
     assert!(zone(Zone::Title, &s).contains(">Stopped<"));
-    assert!(zone(Zone::Status, &s).contains("shairport-sync was stopped cleanly."));
     assert_eq!(zone(Zone::Action, &s).matches("disabled").count(), 4);
     assert!(zone(Zone::Stats, &s).contains("class=\"stats dim\""));
     assert_clean(&page_html(&s));
@@ -349,9 +338,6 @@ fn down() {
     let title = zone(Zone::Title, &s);
     assert!(title.contains(">Down<") && title.contains(r#"data-accent="red""#));
     assert!(title.contains("Last seen 20:54 · 3 min ago"));
-    let status = zone(Zone::Status, &s);
-    assert!(status.contains("Connection lost"));
-    assert!(!status.contains("status-body"), "{status}");
     assert_eq!(zone(Zone::Action, &s).matches("disabled").count(), 4);
     let stats = zone(Zone::Stats, &s);
     assert!(stats.contains("class=\"stats dim\"") && stats.contains("Version 5.8.3-dev"));
@@ -362,12 +348,9 @@ fn down() {
 fn unknown() {
     let mut s = with_state(PlayerState::Unknown, None);
     s.broker_connected = false;
-    let status = zone(Zone::Status, &s);
-    assert!(
-        status.contains("Monitor not connected") && status.contains("can't reach the MQTT broker")
-    );
+    assert!(zone(Zone::Title, &s).contains(">Monitor not connected<"));
     s.broker_connected = true;
-    assert!(zone(Zone::Status, &s).contains("Waiting for the player"));
+    assert!(zone(Zone::Title, &s).contains(">Unknown<"));
     assert_eq!(zone(Zone::Action, &s).matches("disabled").count(), 4);
 }
 
