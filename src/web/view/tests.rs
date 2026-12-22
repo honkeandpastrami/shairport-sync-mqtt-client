@@ -400,7 +400,7 @@ fn page_shell() {
         );
     }
     // No view transitions: on iOS Safari they tear the page while scrolling.
-    assert!(html.contains(r#"hx-swap="outerHTML""#));
+    assert!(html.contains(r#"hx-swap="outerHTML settle:0ms""#));
     assert!(!html.contains("transition:true"));
     assert!(html.contains("viewport-fit=cover"));
     assert!(
@@ -420,4 +420,13 @@ fn page_shell() {
 fn no_ellipsis_in_the_stylesheet() {
     let css = include_str!("../../../assets/style.css");
     assert!(!css.contains("ellipsis"));
+}
+
+#[test]
+fn zones_swap_without_a_settle_delay() {
+    // With htmx's default 20 ms, the second of two quick updates is lost.
+    for z in Zone::ALL {
+        let html = zone(z, &playing());
+        assert!(html.contains(r#"hx-swap="outerHTML settle:0ms""#), "{html}");
+    }
 }

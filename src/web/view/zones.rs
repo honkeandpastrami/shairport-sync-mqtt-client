@@ -32,7 +32,10 @@ impl Zone {
     }
 }
 
-const SWAP: &str = "outerHTML";
+/// No settle delay: htmx starts listening on a swapped-in zone only once it
+/// has settled, 20 ms later by default, and an update arriving before that is
+/// lost.
+const SWAP: &str = "outerHTML settle:0ms";
 
 pub fn render(zone: Zone, ctx: &Ctx, s: &Snapshot) -> Html {
     match zone {
