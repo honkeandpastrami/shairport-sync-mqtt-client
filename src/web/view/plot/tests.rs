@@ -40,8 +40,9 @@ fn nice_bounds() {
     assert_eq!(nice(2.0), 2.0);
     assert_eq!(nice(2.1), 2.5);
     assert_eq!(nice(2.6), 3.0);
-    assert_eq!(nice(7.0), 8.0);
-    assert_eq!(nice(8.1), 10.0);
+    assert_eq!(nice(7.0), 7.0);
+    assert_eq!(nice(8.1), 8.5);
+    assert_eq!(nice(9.9), 10.0);
     assert_eq!(nice(10.0), 10.0);
     assert_eq!(nice(11.0), 15.0);
     assert_eq!(nice(140.0), 150.0);

@@ -25,18 +25,11 @@ const IDLE_STEP_SECS: f64 = 10.0;
 /// Height of a fault tick, in plot units.
 const TICK: f64 = 12.0;
 
-/// Axis ends, × 10^k. Close enough together that a value just past one doesn't
-/// flatten the plot, and round enough for tick labels.
-const STEPS: [f64; 10] = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0];
-
-/// The smallest of `STEPS` × 10^k that is at least `v`.
+/// `v` rounded up to a multiple of half its power of ten: 2.1 → 2.5, 140 → 150.
+/// Close to the data, and round enough for tick labels.
 fn nice(v: f64) -> f64 {
-    let mag = 10f64.powf(v.log10().floor());
-    STEPS
-        .into_iter()
-        .map(|m| m * mag)
-        .find(|&b| b >= v - 1e-9)
-        .unwrap_or(10.0 * mag)
+    let step = 10f64.powf(v.log10().floor()) / 2.0;
+    (v / step - 1e-9).ceil() * step
 }
 
 /// A tick's number, with a decimal only when it needs one: "2", "2.5".
