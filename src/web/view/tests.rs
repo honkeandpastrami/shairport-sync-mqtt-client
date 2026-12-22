@@ -273,7 +273,53 @@ fn playing_faulty_is_red() {
         health(Level::Faulty, Cause::DeviceBusy, "Output device busy"),
     );
     let title = zone(Zone::Title, &s);
-    assert!(title.contains(r#"data-accent="red""#) && title.contains(">Output device busy<"));
+    assert!(title.contains(r#"data-accent="red""#) && title.contains(">Device busy<"));
+}
+
+#[test]
+fn pill_has_at_most_two_words() {
+    let problem = |level, cause, reason| (PlayerState::Playing, health(level, cause, reason));
+    let mut cases = vec![
+        problem(
+            Level::Faulty,
+            Cause::ClockNotReady,
+            "AirPlay clock not ready",
+        ),
+        problem(Level::Faulty, Cause::DeviceBusy, "Output device busy"),
+        problem(Level::Degraded, Cause::Dropouts, "12 dropouts"),
+        problem(
+            Level::Degraded,
+            Cause::BufferLow,
+            "Output buffer running low",
+        ),
+        problem(Level::Degraded, Cause::SyncErrorHigh, "Sync error high"),
+        problem(Level::Degraded, Cause::Muted, "Muted"),
+        problem(
+            Level::Degraded,
+            Cause::DeviceNotPlaying,
+            "Output device not playing",
+        ),
+        problem(Level::Clean, Cause::Clean, "Audio clean"),
+    ];
+    for state in [
+        PlayerState::Stalled,
+        PlayerState::Idle,
+        PlayerState::Stopped,
+        PlayerState::Down,
+        PlayerState::Unknown,
+    ] {
+        cases.push((state, None));
+    }
+    for (state, health) in cases {
+        for broker_connected in [true, false] {
+            let s = Snapshot {
+                broker_connected,
+                ..with_state(state, health.clone())
+            };
+            let pill = crate::web::view::present(&s).pill;
+            assert!(pill.split_whitespace().count() <= 2, "{pill}");
+        }
+    }
 }
 
 #[test]
@@ -348,7 +394,7 @@ fn down() {
 fn unknown() {
     let mut s = with_state(PlayerState::Unknown, None);
     s.broker_connected = false;
-    assert!(zone(Zone::Title, &s).contains(">Monitor not connected<"));
+    assert!(zone(Zone::Title, &s).contains(">No broker<"));
     s.broker_connected = true;
     assert!(zone(Zone::Title, &s).contains(">Unknown<"));
     assert_eq!(zone(Zone::Action, &s).matches("disabled").count(), 4);

@@ -12,7 +12,7 @@ use jiff::tz::TimeZone;
 use maud::{DOCTYPE, Html, html};
 
 use crate::config;
-use crate::engine::health::Level;
+use crate::engine::health::{Cause, Health, Level};
 use crate::engine::state::PlayerState;
 use crate::snapshot::Snapshot;
 pub use zones::{Zone, render as render_zone};
@@ -56,7 +56,8 @@ impl Accent {
 
 /// The state → presentation table.
 pub struct Presentation {
-    /// The page's one status: the state, or what is wrong while playing.
+    /// The page's one status: the state, or what is wrong while playing. At
+    /// most two words.
     pub pill: String,
     pub accent: Accent,
     /// Transport controls are disabled.
@@ -68,8 +69,8 @@ pub struct Presentation {
 pub fn present(s: &Snapshot) -> Presentation {
     let (pill, accent) = match s.state {
         PlayerState::Playing => match &s.health {
-            Some(h) if h.level == Level::Degraded => (h.reason.as_str(), Accent::Amber),
-            Some(h) if h.level == Level::Faulty => (h.reason.as_str(), Accent::Red),
+            Some(h) if h.level == Level::Degraded => (problem(h), Accent::Amber),
+            Some(h) if h.level == Level::Faulty => (problem(h), Accent::Red),
             _ => ("Playing", Accent::Green),
         },
         PlayerState::Stalled => ("Stalled", Accent::Amber),
@@ -77,7 +78,7 @@ pub fn present(s: &Snapshot) -> Presentation {
         PlayerState::Stopped => ("Stopped", Accent::Neutral),
         PlayerState::Down => ("Down", Accent::Red),
         PlayerState::Unknown if s.broker_connected => ("Unknown", Accent::Neutral),
-        PlayerState::Unknown => ("Monitor not connected", Accent::Neutral),
+        PlayerState::Unknown => ("No broker", Accent::Neutral),
     };
     Presentation {
         pill: pill.to_string(),
@@ -87,6 +88,21 @@ pub fn present(s: &Snapshot) -> Presentation {
             PlayerState::Down | PlayerState::Stopped | PlayerState::Unknown
         ),
         active: matches!(s.state, PlayerState::Playing | PlayerState::Stalled),
+    }
+}
+
+/// A health problem in at most two words.
+fn problem(h: &Health) -> &str {
+    match h.cause {
+        Cause::ClockNotReady => "Clock error",
+        Cause::DeviceBusy => "Device busy",
+        Cause::BufferLow => "Low buffer",
+        Cause::SyncErrorHigh => "Sync error",
+        Cause::DeviceNotPlaying => "No output",
+        // Already short: "2 dropouts", "Muted".
+        Cause::Dropouts | Cause::Muted | Cause::ConnectionLost | Cause::Stalled | Cause::Clean => {
+            &h.reason
+        }
     }
 }
 
