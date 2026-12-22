@@ -172,6 +172,7 @@ async fn assets_and_manifest() {
     let a = app(playing());
     for (name, ty) in [
         ("style.css", "text/css"),
+        ("connection.js", "text/javascript"),
         ("icon.svg", "image/svg+xml"),
         ("apple-touch-icon.png", "image/png"),
         ("icon-192.png", "image/png"),
@@ -251,6 +252,55 @@ async fn sse_sends_every_zone_on_connect() {
         text.contains("event: title\ndata: <header class=\"title\" id=\"title\""),
         "{text}"
     );
+}
+
+/// The page tells a dead stream from a quiet one by these.
+#[tokio::test(start_paused = true)]
+async fn an_idle_stream_sends_pings() {
+    let a = app(playing());
+    let mut body = send(&a, "GET", "/airplay/sse").await.into_body();
+    let mut text = String::new();
+    while !text.contains("event: ping\ndata: ok\n\n") {
+        let frame = tokio::time::timeout(SSE_KEEP_ALIVE * 2, body.frame());
+        let frame = frame.await.expect("a ping").unwrap().unwrap();
+        text.push_str(std::str::from_utf8(frame.data_ref().unwrap()).unwrap());
+    }
+}
+
+#[tokio::test]
+async fn offline_page_needs_nothing_from_the_server() {
+    let a = app(playing());
+    let r = send(&a, "GET", "/airplay/offline").await;
+    assert_eq!(r.status(), StatusCode::OK);
+    let html = body(r).await;
+    assert!(html.contains(r#"<div class="unreachable" role="alert">"#));
+    assert!(html.contains("Server unreachable"));
+    assert!(html.contains(".unreachable {") && html.contains("reloadWhenReachable"));
+    for external in [" src=", " href=", "url(", "@import"] {
+        assert!(!html.contains(external), "{external}");
+    }
+}
+
+#[tokio::test]
+async fn page_hides_the_unreachable_message() {
+    let a = app(playing());
+    let html = body(send(&a, "GET", "/airplay/").await).await;
+    assert!(html.contains(r#"<div class="unreachable" role="alert" hidden>"#));
+    assert!(html.contains("/airplay/assets/connection.js?v="));
+}
+
+#[tokio::test]
+async fn service_worker_is_served_beside_the_page() {
+    let a = app(playing());
+    let r = send(&a, "GET", "/airplay/sw.js").await;
+    assert_eq!(r.status(), StatusCode::OK);
+    assert_eq!(
+        r.headers()[header::CONTENT_TYPE],
+        "text/javascript; charset=utf-8"
+    );
+    assert_eq!(r.headers()[header::CACHE_CONTROL], "no-cache");
+    let js = body(r).await;
+    assert!(js.starts_with(&format!("const VERSION = \"{}\";\n", crate::VERSION)));
 }
 
 #[test]

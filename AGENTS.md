@@ -33,7 +33,7 @@ Read [docs/development.md](docs/development.md) for the layout, commands, CI and
 
 ## UX
 
-- The page is a pure renderer. No hand-written JavaScript: htmx and its SSE extension only, from jsDelivr, pinned with integrity hashes. State, logic and time strings ("3 min ago") are computed on the server.
+- The page is a pure renderer. No hand-written JavaScript except `assets/connection.js` and `assets/sw.js`, which handle an unreachable server: only the phone can do that. Otherwise htmx and its SSE extension only, from jsDelivr, pinned with integrity hashes. State, logic and time strings ("3 min ago") are computed on the server.
 - Every kind of information has a fixed place, the same in every state; a state change only changes content and accent colour.
 - Never truncate text (no ellipsis, no `text-overflow`); wrap it.
 - Never show instance ids, session ids, pids or hashes.

@@ -26,6 +26,8 @@ use crate::snapshot::Snapshot;
 use view::{Ctx, Zone};
 use zones::ZoneSet;
 
+/// How long the stream may be idle before a `ping` event. The page takes a
+/// longer silence for a dead connection (`SILENT_MS` in connection.js).
 const SSE_KEEP_ALIVE: Duration = Duration::from_secs(15);
 
 /// A Shairport Sync remote command, published to `<topic>/remote`.
@@ -53,6 +55,8 @@ pub fn router(state: AppState) -> Router {
         .route(&path("/api/snapshot"), get(snapshot))
         .route(&path("/assets/{name}"), get(asset))
         .route(&path("/manifest.webmanifest"), get(manifest))
+        .route(&path("/offline"), get(offline))
+        .route(&path("/sw.js"), get(service_worker))
         .route(&path("/healthz"), get(healthz));
     if !base.is_empty() {
         let to = path("/");
@@ -89,7 +93,9 @@ async fn sse(State(st): State<AppState>) -> Sse<impl Stream<Item = Result<SseEve
         .chain(later)
         .map(sse_event)
         .take_until(stopped(st.stopping));
-    Sse::new(events).keep_alive(KeepAlive::new().interval(SSE_KEEP_ALIVE))
+    // A named event, because scripts can't see SSE comments.
+    let ping = SseEvent::default().event("ping").data("ok");
+    Sse::new(events).keep_alive(KeepAlive::new().interval(SSE_KEEP_ALIVE).event(ping))
 }
 
 async fn stopped(mut stopping: watch::Receiver<bool>) {
@@ -194,6 +200,25 @@ async fn manifest(State(st): State<AppState>) -> Response {
     let player = st.snapshots.borrow().player.clone();
     let json = assets::manifest(&st.ctx, &player);
     ([(header::CONTENT_TYPE, "application/manifest+json")], json).into_response()
+}
+
+/// The page the service worker shows when the server can't be reached.
+async fn offline(State(st): State<AppState>) -> Html<String> {
+    let player = st.snapshots.borrow().player.clone();
+    Html(view::offline(&player).into_string())
+}
+
+/// Served beside the page, not under `/assets/`: a service worker only
+/// controls pages at or below its own path.
+async fn service_worker() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        assets::service_worker(),
+    )
+        .into_response()
 }
 
 /// 200 while the engine runs and the broker connection is up.

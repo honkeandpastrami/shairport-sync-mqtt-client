@@ -19,12 +19,22 @@ macro_rules! asset {
 pub fn get(name: &str) -> Option<Asset> {
     Some(match name {
         "style.css" => asset!("style.css", "text/css; charset=utf-8"),
+        "connection.js" => asset!("connection.js", "text/javascript; charset=utf-8"),
         "icon.svg" => asset!("icon.svg", "image/svg+xml"),
         "apple-touch-icon.png" => asset!("apple-touch-icon.png", "image/png"),
         "icon-192.png" => asset!("icon-192.png", "image/png"),
         "icon-512.png" => asset!("icon-512.png", "image/png"),
         _ => return None,
     })
+}
+
+/// The service worker, with the version that names its cache.
+pub fn service_worker() -> String {
+    format!(
+        "const VERSION = {};\n{}",
+        serde_json::json!(crate::VERSION),
+        include_str!("../../assets/sw.js")
+    )
 }
 
 pub fn manifest(ctx: &Ctx, name: &str) -> String {
