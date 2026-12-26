@@ -1,23 +1,28 @@
 use super::*;
-use crate::engine::window::WindowTracker;
-use crate::engine::window::tests::{base, formats, next};
-use crate::model::Stats;
+use crate::engine::window::Faults;
 
-/// Feeds `n` windows, `edit(k, message)` changing the k-th message.
-fn run(stream: &str, n: usize, edit: impl Fn(usize, &mut Stats)) -> Vec<Smoothed> {
-    let a = base();
-    let f = formats(stream, &a.session);
-    let mut windows = WindowTracker::default();
+/// A typical window of 2 s.
+fn window() -> Figures {
+    Figures {
+        session: 1,
+        window_secs: 2.0,
+        sync_error_ms: Some(0.1),
+        corrections_ppm: Some(400.0),
+        input_kbit_s: Some(256.0),
+        min_dac_queue_ms: Some(100.0),
+        min_buffer_ms: Some(1600.0),
+        faults: Faults::default(),
+    }
+}
+
+/// Feeds `n` windows, `edit(k, window)` changing the k-th.
+fn run(n: usize, edit: impl Fn(usize, &mut Figures)) -> Vec<Smoothed> {
     let mut smoother = Smoother::default();
-    windows.push(a.clone(), &f);
-    let mut prev = a;
     (1..=n)
         .map(|k| {
-            let mut b = next(&prev);
-            edit(k, &mut b);
-            let figures = windows.push(b.clone(), &f).expect("comparable");
-            prev = b;
-            smoother.push(&figures)
+            let mut f = window();
+            edit(k, &mut f);
+            smoother.push(&f)
         })
         .collect()
 }
@@ -29,8 +34,8 @@ fn close(v: Option<f64>, expected: f64, tolerance: f64) {
 
 #[test]
 fn first_window_is_the_raw_figure() {
-    let s = &run("ALAC", 1, |_, _| {})[0];
-    close(s.corrections_ppm, 40.0 / 96_000.0 * 1e6, 1e-9);
+    let s = &run(1, |_, _| {})[0];
+    close(s.corrections_ppm, 400.0, 1e-9);
     close(s.min_input_kbit_s, 256.0, 1e-9);
     close(s.max_input_kbit_s, 256.0, 1e-9);
     close(s.min_dac_queue_ms, 100.0, 1e-9);
@@ -38,40 +43,32 @@ fn first_window_is_the_raw_figure() {
 
 #[test]
 fn quantized_corrections_average_out() {
-    // A drift of 2 frames per window, corrected in whole bursts of 4
-    // every other window. Raw windows swing between 0 and 42 ppm.
-    let a = base();
-    let all = run("ALAC", 60, |k, b| {
-        let p = &mut b.processing;
-        p.frames_inserted = a
-            .processing
-            .frames_inserted
-            .map(|x| x + 4 * (k as u64).div_ceil(2));
-        p.frames_deleted = a.processing.frames_deleted;
+    // Corrected in whole bursts every other window.
+    let all = run(60, |k, f| {
+        f.corrections_ppm = Some(if k % 2 == 1 { 42.0 } else { 0.0 });
     });
-    close(all[59].corrections_ppm, 2.0 / 96_000.0 * 1e6, 1.0);
+    close(all[59].corrections_ppm, 21.0, 1.0);
 }
 
 #[test]
 fn a_dip_shows_at_once_then_fades() {
-    let all = run("ALAC", 40, |k, b| {
+    let all = run(40, |k, f| {
         if k == 5 {
-            b.output.dac_queue_frames = Some(480); // 10 ms
+            f.min_dac_queue_ms = Some(10.0);
         }
     });
     close(all[4].min_dac_queue_ms, 10.0, 1e-9);
-    // The dip is in two windows (the minimum of both ends). About one
-    // time constant after the second, 63% of the way back to 100 ms.
-    let after = all[5 + 15].min_dac_queue_ms.unwrap();
+    // About one time constant later, 63% of the way back to 100 ms.
+    let after = all[4 + 15].min_dac_queue_ms.unwrap();
     assert!((60.0..75.0).contains(&after), "{after}");
     assert!(all[39].min_dac_queue_ms.unwrap() > 85.0);
 }
 
 #[test]
 fn a_rise_shows_at_once_for_maxima() {
-    let all = run("ALAC", 3, |k, b| {
+    let all = run(3, |k, f| {
         if k == 2 {
-            b.input.rx_bytes = b.input.rx_bytes.map(|x| x + 64_000);
+            f.input_kbit_s = Some(512.0);
         }
     });
     close(all[1].max_input_kbit_s, 512.0, 1e-9);
@@ -80,21 +77,13 @@ fn a_rise_shows_at_once_for_maxima() {
 
 #[test]
 fn session_change_starts_over() {
-    let a = base();
-    let f = formats("ALAC", &a.session);
-    let mut windows = WindowTracker::default();
-    let mut smoother = Smoother::default();
-    windows.push(a.clone(), &f);
-    let mut b = next(&a);
-    b.output.dac_queue_frames = Some(480);
-    smoother.push(&windows.push(b.clone(), &f).unwrap());
-
-    let mut c = next(&b);
-    c.session = "0123456789abcdef".into();
-    let f2 = formats("ALAC", &c.session);
-    windows.push(c.clone(), &f2);
-    let s = smoother.push(&windows.push(next(&c), &f2).unwrap());
-    close(s.min_dac_queue_ms, 100.0, 1e-9);
+    let all = run(2, |k, f| {
+        f.session = k as u64;
+        if k == 1 {
+            f.min_dac_queue_ms = Some(10.0);
+        }
+    });
+    close(all[1].min_dac_queue_ms, 100.0, 1e-9);
 }
 
 #[test]

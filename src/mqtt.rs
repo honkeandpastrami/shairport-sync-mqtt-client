@@ -1,8 +1,9 @@
 //! MQTT connection to the broker.
 //!
-//! Connection settings follow MQTT-RECEIVER.md §5.4: fixed client id, clean
-//! session off, QoS 1 subscription to `<topic>/#`. The last will marks this
-//! service's republished state as `unknown` if it dies.
+//! Subscribes to `<topic>/#`. The session is clean: Shairport Sync publishes at
+//! QoS 0, which brokers don't queue, and its retained topics give the present
+//! state on every connection. The last will marks this service's republished
+//! state as `unknown` if it dies.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -57,7 +58,7 @@ pub fn options(config: &Config, password: Option<String>) -> MqttOptions {
     let m = &config.broker;
     let topics = Topics::new(config);
     let mut opts = MqttOptions::new(&m.client_id, &m.host, m.port);
-    opts.set_clean_session(false)
+    opts.set_clean_session(true)
         .set_keep_alive(KEEP_ALIVE)
         .set_max_packet_size(MAX_INCOMING_PACKET, MAX_OUTGOING_PACKET)
         .set_last_will(LastWill::new(

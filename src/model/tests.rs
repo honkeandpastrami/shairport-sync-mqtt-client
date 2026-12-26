@@ -1,94 +1,10 @@
-/// Fixtures: the examples in MQTT-RECEIVER.md and player-topics.md.
+/// Fixtures: the examples in player-topics.md.
 pub mod fixtures {
-    pub const SESSION_SOURCE_CLASSIC: &str = "9f1c2a7be04d5531/Classic/ALAC/44100/S16_LE/2";
-    pub const SESSION_SOURCE_BUFFERED: &str = "3b8e01d4c2a97f60/Buffered/AAC/48000/F24/5.1";
-    pub const SESSION_OUTPUT: &str = "9f1c2a7be04d5531/44100/S32_LE/2";
     pub const PLAYER_STATISTICS: &str = "-0.41/22.7/195.7/1548.5/0/0";
-    pub const STATS: &str = r#"{"v":1,"session":"9f1c2a7be04d5531","seq":1530,"t_us":81234567890,
- "input":{"rx_frames":3087000,"rx_bytes":12348000,"missing_packets":2,"late_packets":0,"too_late_packets":0,"resend_requests":3,"buffer_packets":220,"ap2_buffer_bytes":null},
- "processing":{"sync_samples":8771,"sync_error_sum":-2311,"sync_window_sum_us":3508400,"frames_inserted":12,"frames_deleted":31,"resyncs":0,"late_frame_drops":0,"silence_frames":3520,"sync_error_frames":-1},
- "output":{"frames_sent":3090520,"dac_frames":3084960,"dac_raw_us":81234560012,"dac_corrected_us":81234571034,"output_breaks":0,"dac_queue_frames":5560}}"#;
 }
 
 use super::*;
 use fixtures::*;
-
-#[test]
-fn unknown_version_is_rejected() {
-    let p = STATS.replace(r#""v":1"#, r#""v":7"#);
-    assert_eq!(
-        Stats::parse(p.as_bytes()),
-        Err(PayloadError::UnsupportedVersion(7))
-    );
-    // Reported as a version problem even if the rest no longer matches.
-    assert_eq!(
-        Stats::parse(br#"{"v":2}"#),
-        Err(PayloadError::UnsupportedVersion(2))
-    );
-}
-
-#[test]
-fn malformed_json_is_an_error() {
-    assert!(matches!(
-        Stats::parse(br#"{"v":1}"#),
-        Err(PayloadError::Malformed(_))
-    ));
-    assert!(matches!(
-        Stats::parse(b"\xff"),
-        Err(PayloadError::Malformed(_))
-    ));
-}
-
-#[test]
-fn stats_example_parses() {
-    let s = Stats::parse(STATS.as_bytes()).unwrap();
-    assert_eq!(s.session, "9f1c2a7be04d5531");
-    assert_eq!(s.seq, 1530);
-    assert_eq!(s.input.missing_packets, Some(2));
-    assert_eq!(s.processing.sync_error_sum, Some(-2311));
-    assert_eq!(s.output.dac_queue_frames, Some(5560));
-}
-
-#[test]
-fn stats_envelope_is_never_null() {
-    let p = STATS.replace(r#""seq":1530"#, r#""seq":null"#);
-    assert!(matches!(
-        Stats::parse(p.as_bytes()),
-        Err(PayloadError::Malformed(_))
-    ));
-}
-
-#[test]
-fn session_descriptions_parse() {
-    let s = SessionSource::parse(SESSION_SOURCE_CLASSIC.as_bytes()).unwrap();
-    assert_eq!(s.rate, 44100);
-    assert_eq!(s.describe(), "ALAC 44.1 kHz");
-    let b = SessionSource::parse(SESSION_SOURCE_BUFFERED.as_bytes()).unwrap();
-    assert_eq!(
-        (s.frames_per_packet(), b.frames_per_packet()),
-        (Some(352), Some(1024))
-    );
-    assert_eq!(b.describe(), "AAC 48 kHz");
-    let o = SessionOutput::parse(SESSION_OUTPUT.as_bytes()).unwrap();
-    assert_eq!(o.rate, 44100);
-    assert_eq!(o.describe(), "S32_LE 44.1 kHz");
-}
-
-#[test]
-fn malformed_session_descriptions_are_rejected() {
-    for p in [
-        "",
-        "a/Classic/ALAC/44100/S16_LE",
-        "a/Classic/ALAC/x/S16_LE/2",
-        "a/Classic/ALAC/0/S16_LE/2",
-        "/Classic/ALAC/44100/S16_LE/2",
-    ] {
-        assert!(SessionSource::parse(p.as_bytes()).is_err(), "{p}");
-    }
-    for p in ["", "a/44100/S32_LE", "a/x/S32_LE/2"] {
-        assert!(SessionOutput::parse(p.as_bytes()).is_err(), "{p}");
-    }
-}
 
 #[test]
 fn khz_formatting() {
@@ -102,7 +18,6 @@ fn khz_formatting() {
 fn small_payloads() {
     assert_eq!(Status::parse(b"online"), Ok(Status::Online));
     assert_eq!(Status::parse(b"offline"), Ok(Status::Offline));
-    assert_eq!(Status::parse(b"lost"), Ok(Status::Offline));
     assert!(Status::parse(b"gone").is_err());
     assert_eq!(flag(b"1"), Ok(true));
     assert!(flag(b"yes").is_err());

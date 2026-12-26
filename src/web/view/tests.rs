@@ -16,7 +16,7 @@ use crate::model::StreamType;
 use crate::snapshot::{Cover, NowPlaying};
 use crate::web::zones::ZoneCache;
 
-pub const SESSION_ID: &str = "3b8e01d4c2a97f60";
+pub const SESSION_ID: u64 = 987_654_321;
 /// 2026-12-20 20:57:00 in Madrid.
 pub const NOW: f64 = 1_797_796_620.0;
 
@@ -30,7 +30,7 @@ pub fn ctx() -> Ctx {
 
 fn figures() -> Figures {
     Figures {
-        session: SESSION_ID.into(),
+        session: SESSION_ID,
         window_secs: 2.0,
         sync_error_ms: Some(0.42),
         corrections_ppm: Some(14.0),
@@ -140,7 +140,7 @@ fn assert_clean(html: &str) {
     assert!(!html.contains('\u{2026}'), "ellipsis");
     assert!(!html.contains("..."), "ellipsis");
     assert!(!html.contains("ellipsis"), "text-overflow: ellipsis");
-    assert!(!html.contains(SESSION_ID), "session id");
+    assert!(!html.contains(&SESSION_ID.to_string()), "session id");
     assert!(
         !html.contains(">na<") && !html.contains("\u{2014}<"),
         "placeholder figure"

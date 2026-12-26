@@ -1,10 +1,6 @@
-//! Payloads published by Shairport Sync, as defined in docs/MQTT-RECEIVER.md
-//! (§2–§4) and docs/player-topics.md, and its parsed metadata topics.
+//! Payloads published by Shairport Sync, as defined in docs/player-topics.md.
 
-use serde::{Deserialize, Serialize};
-
-/// The only data model version this service understands (§4.4).
-pub const DATA_MODEL_VERSION: u32 = 1;
+use serde::Serialize;
 
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum PayloadError {
@@ -14,8 +10,6 @@ pub enum PayloadError {
     UnexpectedValue(String),
     #[error("malformed: {0}")]
     Malformed(String),
-    #[error("unsupported data model version {0}")]
-    UnsupportedVersion(u32),
 }
 
 fn text(payload: &[u8]) -> Result<&str, PayloadError> {
@@ -37,9 +31,8 @@ pub fn flag(payload: &[u8]) -> Result<bool, PayloadError> {
     }
 }
 
-/// `<topic>/status`. One player says `lost` when it ends without a clean stop
-/// and `offline` when it stops cleanly. The other says `offline` for both, so
-/// they are one here.
+/// `<topic>/status`. `offline` is a clean stop, a crash or a lost connection:
+/// the player doesn't tell them apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Online,
@@ -50,29 +43,13 @@ impl Status {
     pub fn parse(payload: &[u8]) -> Result<Self, PayloadError> {
         match text(payload)? {
             "online" => Ok(Self::Online),
-            "offline" | "lost" => Ok(Self::Offline),
+            "offline" => Ok(Self::Offline),
             other => Err(PayloadError::UnexpectedValue(other.into())),
         }
     }
 }
 
-/// Reads JSON, reporting an unknown `v` before any other mismatch, so that
-/// a future data model is reported as such rather than as malformed.
-fn parse_versioned_json<T: serde::de::DeserializeOwned>(payload: &[u8]) -> Result<T, PayloadError> {
-    #[derive(Deserialize)]
-    struct Version {
-        v: u32,
-    }
-    match serde_json::from_slice::<Version>(payload) {
-        Ok(Version { v }) if v != DATA_MODEL_VERSION => {
-            return Err(PayloadError::UnsupportedVersion(v));
-        }
-        _ => {}
-    }
-    serde_json::from_slice(payload).map_err(|e| PayloadError::Malformed(e.to_string()))
-}
-
-/// Stream type of a session source (§4.2).
+/// Stream type of the audio being played.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StreamType {
@@ -92,81 +69,6 @@ impl StreamType {
             Self::Realtime => "AirPlay 2 Realtime",
             Self::Buffered => "AirPlay 2 Buffered",
         }
-    }
-}
-
-/// `<topic>/session_source`: `<session>/<stream type>/<codec>/<rate>/<format>/<channels>`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SessionSource {
-    pub session: String,
-    pub codec: String,
-    pub rate: u32,
-}
-
-impl SessionSource {
-    pub fn parse(payload: &[u8]) -> Result<Self, PayloadError> {
-        let t = text(payload)?;
-        let malformed = || PayloadError::Malformed(format!("session_source {t:?}"));
-        let f: Vec<&str> = t.split('/').collect();
-        let [session, _, codec, rate, _, _] = f[..] else {
-            return Err(malformed());
-        };
-        let rate = rate.parse().ok().filter(|r| *r > 0).ok_or_else(malformed)?;
-        if session.is_empty() {
-            return Err(malformed());
-        }
-        Ok(Self {
-            session: session.into(),
-            codec: codec.into(),
-            rate,
-        })
-    }
-
-    /// Fixed for each codec Shairport Sync supports.
-    pub fn frames_per_packet(&self) -> Option<u32> {
-        match self.codec.as_str() {
-            "ALAC" => Some(352),
-            "AAC" => Some(1024),
-            _ => None,
-        }
-    }
-
-    /// e.g. "AAC 48 kHz".
-    pub fn describe(&self) -> String {
-        describe_format(&self.codec, self.rate)
-    }
-}
-
-/// `<topic>/session_output`: `<session>/<rate>/<format>/<channels>`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SessionOutput {
-    pub session: String,
-    pub rate: u32,
-    pub format: String,
-}
-
-impl SessionOutput {
-    pub fn parse(payload: &[u8]) -> Result<Self, PayloadError> {
-        let t = text(payload)?;
-        let malformed = || PayloadError::Malformed(format!("session_output {t:?}"));
-        let f: Vec<&str> = t.split('/').collect();
-        let [session, rate, format, _] = f[..] else {
-            return Err(malformed());
-        };
-        let rate = rate.parse().ok().filter(|r| *r > 0).ok_or_else(malformed)?;
-        if session.is_empty() {
-            return Err(malformed());
-        }
-        Ok(Self {
-            session: session.into(),
-            rate,
-            format: format.into(),
-        })
-    }
-
-    /// e.g. "S32_LE 48 kHz".
-    pub fn describe(&self) -> String {
-        describe_format(&self.format, self.rate)
     }
 }
 
@@ -208,53 +110,6 @@ impl Volume {
 
     pub fn is_muted(&self) -> bool {
         self.airplay <= -144.0
-    }
-}
-
-/// The parts of `<topic>/stats` (§4.4) used here. Any can be null except the
-/// envelope.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct Stats {
-    pub v: u32,
-    pub session: String,
-    pub seq: u64,
-    pub t_us: u64,
-    pub input: StatsInput,
-    pub processing: StatsProcessing,
-    pub output: StatsOutput,
-}
-
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct StatsInput {
-    pub rx_bytes: Option<u64>,
-    pub missing_packets: Option<u64>,
-    pub buffer_packets: Option<i64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct StatsProcessing {
-    pub sync_samples: Option<u64>,
-    pub sync_error_sum: Option<i64>,
-    pub frames_inserted: Option<u64>,
-    pub frames_deleted: Option<u64>,
-    pub resyncs: Option<u64>,
-    pub late_frame_drops: Option<u64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct StatsOutput {
-    pub frames_sent: Option<u64>,
-    pub output_breaks: Option<u64>,
-    pub dac_queue_frames: Option<u64>,
-}
-
-impl Stats {
-    pub fn parse(payload: &[u8]) -> Result<Self, PayloadError> {
-        let s: Self = parse_versioned_json(payload)?;
-        if s.v != DATA_MODEL_VERSION {
-            return Err(PayloadError::UnsupportedVersion(s.v));
-        }
-        Ok(s)
     }
 }
 
