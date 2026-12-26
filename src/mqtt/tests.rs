@@ -9,11 +9,11 @@ fn mqtt(username: Option<&str>, password_file: Option<&Path>) -> config::Broker 
 }
 
 #[test]
-fn options_follow_receiver_contract() {
+fn options_from_the_default_config() {
     let config = Config::default();
     let opts = options(&config, None);
     assert_eq!(opts.client_id(), "shairport-sync-mqtt-client");
-    assert!(!opts.clean_session());
+    assert!(opts.clean_session());
     assert_eq!(opts.keep_alive(), KEEP_ALIVE);
     let will = opts.last_will().unwrap();
     assert_eq!(will.topic, "shairport-sync-mqtt-client/state");

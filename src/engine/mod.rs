@@ -8,17 +8,15 @@ pub mod health;
 pub mod history;
 pub mod interval;
 pub mod msg;
-pub mod sessions;
 pub mod smooth;
 pub mod state;
-pub mod summary;
 pub mod window;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::config::{self, Config};
-use crate::model::{PlayerStatistics, Stats, Status, StreamType, Volume};
+use crate::model::{PlayerStatistics, Status, StreamType, Volume};
 use crate::mqtt::LinkEvent;
 use crate::snapshot::{Cover, NowPlaying, Snapshot};
 use events::{Event, EventLog, Kind};
@@ -26,10 +24,8 @@ use health::{Health, HealthInputs};
 use history::{History, Point};
 use interval::Interval;
 use msg::Msg;
-use sessions::SessionStore;
 use smooth::{Smoothed, Smoother};
 use state::{PlayerState, StateInputs};
-use summary::SummaryTracker;
 use window::{Figures, WindowTracker};
 
 /// The time of an input, on both clocks.
@@ -106,17 +102,11 @@ pub struct Engine {
     source_format: Option<String>,
     output_format: Option<String>,
 
-    /// For a player that sends raw counters.
-    sessions: SessionStore,
     windows: WindowTracker,
-    /// Its latest session. `None` once the other kind sends statistics.
-    counters_session: Option<String>,
-    /// For a player that sends ready-made figures.
-    summary: SummaryTracker,
     interval: Interval,
 
-    /// Session of the latest statistics.
-    stats_session: Option<String>,
+    /// Play session of the latest statistics.
+    stats_session: Option<u64>,
     figures: Option<Figures>,
     smoother: Smoother,
     smoothed: Option<Smoothed>,
@@ -154,10 +144,7 @@ impl Engine {
             stream_type: None,
             source_format: None,
             output_format: None,
-            sessions: SessionStore::default(),
             windows: WindowTracker::default(),
-            counters_session: None,
-            summary: SummaryTracker::default(),
             interval: Interval::default(),
             stats_session: None,
             figures: None,
@@ -220,32 +207,20 @@ impl Engine {
             Msg::Status(s) => self.apply_status(s, retain, now, out),
             Msg::Active(a) => self.active = Some(a),
             Msg::Playing(p) => self.apply_playing(p, retain, now, out),
-            Msg::SessionSource(s) => {
-                if !retain {
-                    // Now playing. Formats of the player before are outdated.
-                    self.counters_session = Some(s.session.clone());
-                    (self.source_format, self.output_format) = (None, None);
-                }
-                self.sessions.set_source(s);
-            }
-            Msg::SessionOutput(o) => self.sessions.set_output(o),
             Msg::StreamType(t) => self.stream_type = t,
             Msg::SourceFormat(f) => self.source_format = f,
             Msg::OutputFormat(f) => self.output_format = f,
-            // Statistics of the past say nothing about now, and may come from
-            // a player that another one has replaced.
-            Msg::Stats(_)
-            | Msg::PlayerStatistics(_)
+            // Statistics of the past say nothing about now.
+            Msg::PlayerStatistics(_)
             | Msg::ReceiverStatistics(_)
             | Msg::InputCount(_)
             | Msg::PlayStart
                 if retain => {}
-            Msg::Stats(s) => self.apply_stats(*s, now, out),
             Msg::PlayerStatistics(p) => self.apply_player_statistics(p, now, out),
-            Msg::ReceiverStatistics(r) => self.summary.on_receiver(r),
-            Msg::InputCount(c) => self.summary.on_input_count(c),
+            Msg::ReceiverStatistics(r) => self.windows.on_receiver(r),
+            Msg::InputCount(c) => self.windows.on_input_count(c),
             Msg::PlayStart => {
-                self.summary.on_play_start();
+                self.windows.on_play_start();
                 self.interval.pause();
             }
             Msg::Title(t) => self.title = t,
@@ -288,7 +263,7 @@ impl Engine {
             Status::Offline => {}
             Status::Online => {
                 if changed || !retain {
-                    // It may be another player, or one with other settings.
+                    // It may have restarted with other settings.
                     self.interval = Interval::default();
                     self.stats_session = None;
                 }
@@ -317,7 +292,7 @@ impl Engine {
             return;
         }
         if playing {
-            let detail = [self.client_name.clone(), self.source_format()]
+            let detail = [self.client_name.clone(), self.source_format.clone()]
                 .into_iter()
                 .flatten()
                 .collect::<Vec<_>>()
@@ -328,24 +303,10 @@ impl Engine {
         }
     }
 
-    fn apply_stats(&mut self, stats: Stats, now: Now, out: &mut Vec<Event>) {
-        self.stats_arrived(now);
-        self.stats_session = Some(stats.session.clone());
-        self.counters_session = Some(stats.session.clone());
-        let Some(formats) = self.sessions.formats(&stats.session) else {
-            tracing::debug!("skipping stats: session formats not known yet");
-            return;
-        };
-        if let Some(figures) = self.windows.push(stats, &formats) {
-            self.apply_figures(figures, now, out);
-        }
-    }
-
     fn apply_player_statistics(&mut self, p: PlayerStatistics, now: Now, out: &mut Vec<Event>) {
         let window_secs = self.stats_arrived(now).unwrap_or(0.0);
-        let figures = self.summary.push(p, window_secs);
-        self.stats_session = Some(self.summary.session());
-        self.counters_session = None;
+        let figures = self.windows.push(p, window_secs);
+        self.stats_session = Some(self.windows.session());
         if let Some(figures) = figures {
             self.apply_figures(figures, now, out);
         }
@@ -437,24 +398,8 @@ impl Engine {
             window: self
                 .figures
                 .as_ref()
-                .filter(|f| Some(&f.session) == self.stats_session.as_ref()),
+                .filter(|f| Some(f.session) == self.stats_session),
             thresholds: &self.settings.thresholds,
-        })
-    }
-
-    /// Formats come from raw metadata, if published. Otherwise a player that
-    /// sends raw counters describes its session.
-    fn source_format(&self) -> Option<String> {
-        self.source_format.clone().or_else(|| {
-            let session = self.counters_session.as_ref()?;
-            Some(self.sessions.source(session)?.describe())
-        })
-    }
-
-    fn output_format(&self) -> Option<String> {
-        self.output_format.clone().or_else(|| {
-            let session = self.counters_session.as_ref()?;
-            Some(self.sessions.formats(session)?.output.describe())
         })
     }
 
@@ -471,8 +416,8 @@ impl Engine {
                 album: self.album.clone(),
                 client_name: self.client_name.clone(),
                 stream_type: self.stream_type,
-                source_format: self.source_format(),
-                output_format: self.output_format(),
+                source_format: self.source_format.clone(),
+                output_format: self.output_format.clone(),
                 volume: self.volume.map(|v| v.airplay),
                 muted: self.volume.is_some_and(|v| v.is_muted()),
                 cover_hash: self.cover.as_ref().map(|c| c.hash.clone()),

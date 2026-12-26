@@ -1,4 +1,4 @@
-//! Player state (MQTT-RECEIVER.md §5.2).
+//! Player state.
 
 use std::time::Duration;
 

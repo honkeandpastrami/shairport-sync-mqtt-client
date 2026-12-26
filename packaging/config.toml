@@ -12,7 +12,7 @@ port = 1883
 #   Read at startup. Under systemd, prefer the "mqtt-password" credential
 #   (LoadCredential=), which takes precedence over this file.
 client_id = "shairport-sync-mqtt-client"    # this service's MQTT client id, not a topic;
-                                            # keep it fixed: the broker queues messages for it
+                                            # must be unique on the broker
 
 # The Shairport Sync player this service follows.
 [player]

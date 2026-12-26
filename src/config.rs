@@ -41,9 +41,7 @@ pub struct Broker {
     /// Read once at startup. Ignored when the systemd credential
     /// [`PASSWORD_CREDENTIAL`] is present.
     pub password_file: Option<PathBuf>,
-    /// This service's MQTT client id, which names its session at the broker.
-    /// Fixed, with clean session off, so the broker queues messages for it
-    /// while the service is away (MQTT-RECEIVER.md §5.4). Not a topic.
+    /// This service's MQTT client id. Not a topic.
     pub client_id: String,
 }
 

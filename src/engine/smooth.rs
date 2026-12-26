@@ -81,10 +81,10 @@ pub struct Smoothed {
     pub min_buffer_ms: Option<f64>,
 }
 
-/// Smooths the windows of one session. Starts over when the session changes.
+/// Smooths the windows of one play session. Starts over when it changes.
 #[derive(Debug, Default)]
 pub struct Smoother {
-    session: Option<String>,
+    session: Option<u64>,
     corrections: Average,
     min_input_rate: Hold,
     max_input_rate: Hold,
@@ -94,9 +94,9 @@ pub struct Smoother {
 
 impl Smoother {
     pub fn push(&mut self, f: &Figures) -> Smoothed {
-        if self.session.as_ref() != Some(&f.session) {
+        if self.session != Some(f.session) {
             *self = Self {
-                session: Some(f.session.clone()),
+                session: Some(f.session),
                 ..Self::default()
             };
         }

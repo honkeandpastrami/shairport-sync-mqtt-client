@@ -1,14 +1,13 @@
-//! The figures the page shows, and how they are computed from the raw
-//! counters in `stats` (MQTT-RECEIVER.md §5.1).
+//! The figures the page shows, from `player_statistics` and
+//! `receiver_statistics` (docs/player-topics.md).
 //!
-//! Each `stats` message is compared with the previous accepted one. Two
-//! messages are comparable when they share a session and the newer `seq` is
-//! greater. Otherwise the newer one becomes the baseline.
+//! The player averages over its own interval, so there is nothing to compute
+//! but the faults since the previous message, from totals that start at 0
+//! with each play session.
 
 use serde::Serialize;
 
-use super::sessions::Formats;
-use crate::model::Stats;
+use crate::model::{InputCount, PlayerStatistics, ReceiverStatistics};
 
 /// Audible faults over a window, or `None` when not known.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
@@ -42,13 +41,12 @@ impl Faults {
     }
 }
 
-/// Figures for one window, the same whichever statistics the player sends. A
-/// figure is `None` when an input is missing or its denominator is 0.
+/// Figures for one window. A figure is `None` when the player doesn't know it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Figures {
-    /// Session the window belongs to. Internal: never shown.
+    /// Play session the window belongs to. Internal: never shown.
     #[serde(skip)]
-    pub session: String,
+    pub session: u64,
     pub window_secs: f64,
     /// Average. Positive is late.
     pub sync_error_ms: Option<f64>,
@@ -60,93 +58,86 @@ pub struct Figures {
     pub faults: Faults,
 }
 
-/// Holds the baseline and produces figures for each comparable message.
 #[derive(Debug, Default)]
 pub struct WindowTracker {
-    previous: Option<Stats>,
+    /// Play sessions seen.
+    session: u64,
+    previous: Option<(PlayerStatistics, Option<ReceiverStatistics>)>,
+    receiver: Option<ReceiverStatistics>,
+    input: InputCount,
+    /// `input` at the previous message.
+    input_before: InputCount,
 }
 
 impl WindowTracker {
-    /// Accepts a message whose formats are known. Returns the figures if it
-    /// is comparable with the previous one. Either way it becomes the
-    /// baseline for the next.
-    pub fn push(&mut self, stats: Stats, formats: &Formats) -> Option<Figures> {
-        let figures = match &self.previous {
-            Some(a) if a.session == stats.session && stats.seq > a.seq => {
-                Some(compute(a, &stats, formats))
-            }
-            _ => None,
-        };
-        self.previous = Some(stats);
-        figures
+    pub fn on_receiver(&mut self, r: ReceiverStatistics) {
+        self.receiver = Some(r);
     }
-}
 
-fn d(a: Option<u64>, b: Option<u64>) -> Option<u64> {
-    b?.checked_sub(a?)
-}
+    pub fn on_input_count(&mut self, c: InputCount) {
+        self.input = c;
+    }
 
-/// `num / den`, skipped when the denominator is 0.
-fn ratio(num: f64, den: f64) -> Option<f64> {
-    (den != 0.0).then(|| num / den)
-}
+    /// The totals start again from 0.
+    pub fn on_play_start(&mut self) {
+        self.session += 1;
+        self.previous = None;
+        self.receiver = None;
+    }
 
-fn sum(a: Option<u64>, b: Option<u64>) -> Option<u64> {
-    a.zip(b).map(|(a, b)| a + b)
-}
+    pub fn session(&self) -> u64 {
+        self.session
+    }
 
-fn compute(a: &Stats, b: &Stats, formats: &Formats) -> Figures {
-    let output_rate = f64::from(formats.output.rate);
-    let (ai, bi) = (&a.input, &b.input);
-    let (ap, bp) = (&a.processing, &b.processing);
-    let (ao, bo) = (&a.output, &b.output);
+    /// The first message of a play session is only the baseline: it
+    /// covers the start of play, which is never in sync.
+    pub fn push(&mut self, p: PlayerStatistics, window_secs: f64) -> Option<Figures> {
+        let input_kbit_s = self.input_kbit_s();
+        let receiver = self.receiver;
+        let (before, receiver_before) = self.previous.replace((p, receiver))?;
+        let (Some(underruns), Some(resyncs)) = (
+            p.underruns.checked_sub(before.underruns),
+            p.resyncs.checked_sub(before.resyncs),
+        ) else {
+            // A play session whose start was missed.
+            self.session += 1;
+            return None;
+        };
+        let missing_packets = receiver
+            .zip(receiver_before)
+            .and_then(|(b, a)| b.missing.checked_sub(a.missing));
+        Some(Figures {
+            session: self.session,
+            window_secs,
+            sync_error_ms: p.sync_error_ms,
+            corrections_ppm: Some(p.corrections_ppm),
+            input_kbit_s,
+            min_dac_queue_ms: p.dac_queue_ms,
+            min_buffer_ms: Some(p.input_buffer_ms),
+            faults: Faults {
+                missing_packets,
+                resyncs: Some(resyncs),
+                underruns: Some(underruns),
+            },
+        })
+    }
 
-    let window_secs = b.t_us.saturating_sub(a.t_us) as f64 / 1e6;
-    let sync_error = bp
-        .sync_error_sum
-        .zip(ap.sync_error_sum)
-        .and_then(|(b, a)| b.checked_sub(a));
-    let corrected = sum(
-        d(ap.frames_inserted, bp.frames_inserted),
-        d(ap.frames_deleted, bp.frames_deleted),
-    );
-    let buffer_ms = |packets: i64| {
-        let frames = packets as f64 * f64::from(formats.source.frames_per_packet()?);
-        Some(frames / f64::from(formats.source.rate) * 1000.0)
-    };
-
-    Figures {
-        session: b.session.clone(),
-        window_secs,
-        sync_error_ms: sync_error
-            .zip(d(ap.sync_samples, bp.sync_samples))
-            .and_then(|(err, n)| ratio(err as f64, n as f64))
-            .map(|frames| frames / output_rate * 1000.0),
-        corrections_ppm: corrected
-            .zip(d(ao.frames_sent, bo.frames_sent))
-            .and_then(|(n, sent)| ratio(n as f64, sent as f64))
-            .map(|r| r * 1e6),
-        input_kbit_s: d(ai.rx_bytes, bi.rx_bytes)
-            .and_then(|bytes| ratio(bytes as f64, window_secs))
-            .map(|r| r * 8.0 / 1000.0),
-        min_dac_queue_ms: ao
-            .dac_queue_frames
-            .zip(bo.dac_queue_frames)
-            .map(|(a, b)| a.min(b) as f64 / output_rate * 1000.0),
-        min_buffer_ms: ai
-            .buffer_packets
-            .zip(bi.buffer_packets)
-            .and_then(|(a, b)| buffer_ms(a.min(b))),
-        faults: Faults {
-            missing_packets: d(ai.missing_packets, bi.missing_packets),
-            resyncs: sum(
-                d(ap.resyncs, bp.resyncs),
-                d(ap.late_frame_drops, bp.late_frame_drops),
-            ),
-            underruns: d(ao.output_breaks, bo.output_breaks),
-        },
+    /// Bitrate of the audio received since the previous message, if any was.
+    fn input_kbit_s(&mut self) -> Option<f64> {
+        let (a, b) = (
+            std::mem::replace(&mut self.input_before, self.input),
+            self.input,
+        );
+        // Lower counts mean the player reset them in between.
+        let (bytes, frames) = match (b.bytes.checked_sub(a.bytes), b.frames.checked_sub(a.frames)) {
+            (Some(bytes), Some(frames)) if a.rate == b.rate => (bytes, frames),
+            _ => (b.bytes, b.frames),
+        };
+        (frames > 0)
+            .then(|| bytes as f64 * 8.0 * f64::from(b.rate) / frames as f64 / 1000.0)
+            .filter(|&kbit_s| kbit_s > 0.0)
     }
 }
 
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;

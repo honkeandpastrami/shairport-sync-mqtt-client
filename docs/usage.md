@@ -10,18 +10,16 @@ Left axis: the lowest DAC queue in each window. Right axis: sync error. A red ti
 
 ### Figures
 
-The page is the same with [either build](deployment.md#shairport-sync) of Shairport Sync.
-
 "Latest" is the last statistics window, 2 s with the [recommended settings](deployment.md#shairport-sync). "Average" is a moving average over roughly the last 30 s. "Lowest" shows a new low at once, then drifts back to the current level over roughly 30 s, so a brief dip stays visible. "Low/high" does the same in both directions.
 
 | Figure | Over | What it tells you |
 |---|---|---|
-| Input bitrate | Low/high | Compressed audio received. The summary build needs `publish_raw` for it, and doesn't report it for uncompressed audio. |
+| Input bitrate | Low/high | Compressed audio received. Needs `publish_raw`. Not reported for uncompressed audio. |
 | Min buffer | Lowest | Audio received and waiting to be played. |
 | Sync error | Latest | How far playback is from its target time. Shairport Sync corrects beyond ±2 ms by default (`drift_tolerance_in_seconds`). Marked above `health.sync_error_ms_warn`. |
 | Corrections | Average | Frames inserted plus deleted to stay in sync, in ppm. |
 | Min DAC queue | Lowest | Audio waiting in the output device. 0 is an underrun. Marked below `health.min_dac_queue_ms_warn`. |
-| DAC format | Latest | Sample format and rate sent to the output device. The summary build needs `publish_raw` for it. |
+| DAC format | Latest | Sample format and rate sent to the output device. Needs `publish_raw`. |
 
 The fault chips count the latest window. "Dropouts in 10 min" sums them over the plot's span.
 

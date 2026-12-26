@@ -1,6 +1,6 @@
 # Agent guidelines
 
-Read [docs/development.md](docs/development.md) for the layout, commands, CI and releases. [docs/player-topics.md](docs/player-topics.md) is the contract with Shairport Sync, and [docs/MQTT-RECEIVER.md](docs/MQTT-RECEIVER.md) specifies the topics of its counters build: when they and the code disagree, they win; flag the conflict instead of guessing. "spec §N" in code comments refers to the original design spec, which is not in the repo.
+Read [docs/development.md](docs/development.md) for the layout, commands, CI and releases. [docs/player-topics.md](docs/player-topics.md) is the contract with Shairport Sync: when it and the code disagree, it wins; flag the conflict instead of guessing. "spec §N" in code comments refers to the original design spec, which is not in the repo.
 
 ## Hard rules
 
@@ -19,7 +19,7 @@ Read [docs/development.md](docs/development.md) for the layout, commands, CI and
 
 - Every behaviour change comes with a test that fails without the change.
 - Unit tests live in a `tests.rs` beside their module, never inline: `foo.rs` declares `#[cfg(test)] mod tests;` and the tests go in `foo/tests.rs` (`mod.rs` uses the sibling `tests.rs`). Code scanning skips these files through `.github/codeql.yml`, and `just check` fails on an inline `mod tests {`.
-- Engine behaviour is tested by feeding the `Engine` messages and ticks on an injected clock, as in `src/engine/tests.rs`. Payload fixtures come from the examples in those two documents. Scenarios run with both builds of the player.
+- Engine behaviour is tested by feeding the `Engine` messages and ticks on an injected clock, as in `src/engine/tests.rs`. Payload fixtures come from the examples in `docs/player-topics.md`.
 - Rendering is tested on the zone HTML: the expected text is present, and nothing forbidden (see UX) is.
 - Never skip, ignore or loosen a test to get green; fix the cause.
 - Run `just check` before every push. Changes under `packaging/`, `Cargo.toml`'s `[package.metadata.deb]` or the workflows also need `just deb-smoke` on both architectures.
@@ -33,7 +33,6 @@ Read [docs/development.md](docs/development.md) for the layout, commands, CI and
 
 ## UX
 
-- The page is the same whichever build of Shairport Sync runs. Show only what both can provide.
 - The page is a pure renderer. Keep it fast, snappy and simple: htmx and its SSE extension, from jsDelivr, pinned with integrity hashes, and small hand-written JavaScript only for what the server can't do, such as `assets/connection.js` and `assets/sw.js` when it is unreachable. State, logic and time strings ("3 min ago") are computed on the server.
 - Every kind of information has a fixed place, the same in every state; a state change only changes content and accent colour.
 - Never truncate text (no ellipsis, no `text-overflow`); wrap it.

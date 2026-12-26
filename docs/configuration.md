@@ -18,7 +18,7 @@ The MQTT broker this service connects to, not Shairport Sync itself.
 | `port` | `1883` | Broker port. Plain MQTT only; there is no TLS. |
 | `username` | unset | Broker account for this service. Required if a password is given. |
 | `password_file` | unset | File holding that account's password, read at startup. The systemd credential `mqtt-password` takes precedence ([install.md](install.md#4-broker-account)). |
-| `client_id` | `"shairport-sync-mqtt-client"` | This service's MQTT client ID: the name the broker keeps its session under. Not a topic. Keep it fixed and unique on the broker: the session is persistent, so the broker queues messages for this ID while the service is down. |
+| `client_id` | `"shairport-sync-mqtt-client"` | This service's MQTT client ID. Not a topic. Must be unique on the broker. |
 
 ## `[player]`
 

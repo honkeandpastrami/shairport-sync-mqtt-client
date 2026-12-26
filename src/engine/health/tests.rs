@@ -1,15 +1,19 @@
 use super::*;
-use crate::engine::window::WindowTracker;
-use crate::engine::window::tests::{base, formats, next};
+use crate::engine::window::Faults;
 
-fn figures(edit: impl FnOnce(&mut crate::model::Stats)) -> Figures {
-    let a = base();
-    let mut b = next(&a);
-    edit(&mut b);
-    let f = formats("ALAC", &a.session);
-    let mut t = WindowTracker::default();
-    t.push(a, &f);
-    t.push(b, &f).unwrap()
+fn figures(edit: impl FnOnce(&mut Figures)) -> Figures {
+    let mut f = Figures {
+        session: 1,
+        window_secs: 2.0,
+        sync_error_ms: Some(0.1),
+        corrections_ppm: Some(10.0),
+        input_kbit_s: Some(256.0),
+        min_dac_queue_ms: Some(100.0),
+        min_buffer_ms: Some(1600.0),
+        faults: Faults::default(),
+    };
+    edit(&mut f);
+    f
 }
 
 struct Case {
@@ -74,12 +78,12 @@ fn no_verdict_when_not_playing() {
 #[test]
 fn dropouts() {
     let c = Case {
-        window: Some(figures(|b| b.output.output_breaks = Some(1))),
+        window: Some(figures(|f| f.faults.underruns = Some(1))),
         ..Case::playing()
     };
     assert_eq!(verdict(&c), (Level::Degraded, "1 dropout".into()));
     let c = Case {
-        window: Some(figures(|b| b.input.missing_packets = Some(4))),
+        window: Some(figures(|f| f.faults.missing_packets = Some(2))),
         ..Case::playing()
     };
     assert_eq!(verdict(&c), (Level::Degraded, "2 dropouts".into()));
@@ -87,25 +91,22 @@ fn dropouts() {
 
 #[test]
 fn thresholds() {
-    // 960 frames at 48 kHz = 20 ms: not below the 20 ms threshold.
+    // At the threshold is not below it.
     let c = Case {
-        window: Some(figures(|b| b.output.dac_queue_frames = Some(960))),
+        window: Some(figures(|f| f.min_dac_queue_ms = Some(20.0))),
         ..Case::playing()
     };
     assert_eq!(verdict(&c).0, Level::Clean);
     let c = Case {
-        window: Some(figures(|b| b.output.dac_queue_frames = Some(959))),
+        window: Some(figures(|f| f.min_dac_queue_ms = Some(19.9))),
         ..Case::playing()
     };
     assert_eq!(
         verdict(&c),
         (Level::Degraded, "Output buffer running low".into())
     );
-    // -6 ms average: 250 samples * -288 frames.
     let c = Case {
-        window: Some(figures(|b| {
-            b.processing.sync_error_sum = Some(-2311 - 250 * 288)
-        })),
+        window: Some(figures(|f| f.sync_error_ms = Some(-6.0))),
         ..Case::playing()
     };
     assert_eq!(verdict(&c), (Level::Degraded, "Sync error high".into()));

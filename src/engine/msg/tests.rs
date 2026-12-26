@@ -20,17 +20,12 @@ fn known_topics() {
         p("shairport/title", "Song"),
         Ok(Some(Msg::Title(Some("Song".into()))))
     );
-    assert!(matches!(
-        p("shairport/stats", fixtures::STATS),
-        Ok(Some(Msg::Stats(_)))
-    ));
 }
 
 #[test]
 fn ignored_topics() {
     assert_eq!(p("shairport/remote", "play"), Ok(None));
     assert_eq!(p("shairport/ssnc/stat", "x"), Ok(None));
-    assert_eq!(p("shairport/instance", "{}"), Ok(None));
     assert_eq!(p("shairport/play_end", "--"), Ok(None));
     assert_eq!(p("shairportx/status", "online"), Ok(None));
     assert_eq!(p("other/status", "online"), Ok(None));
@@ -54,7 +49,7 @@ fn nested_base_topic() {
 }
 
 #[test]
-fn summary_topics() {
+fn statistics_and_format_topics() {
     assert!(matches!(
         p("shairport/player_statistics", fixtures::PLAYER_STATISTICS),
         Ok(Some(Msg::PlayerStatistics(_)))
