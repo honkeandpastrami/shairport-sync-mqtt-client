@@ -6,7 +6,7 @@ fn figures(edit: impl FnOnce(&mut crate::model::Stats)) -> Figures {
     let a = base();
     let mut b = next(&a);
     edit(&mut b);
-    let f = formats("Classic", &a.session);
+    let f = formats("ALAC", &a.session);
     let mut t = WindowTracker::default();
     t.push(a, &f);
     t.push(b, &f).unwrap()
@@ -14,8 +14,6 @@ fn figures(edit: impl FnOnce(&mut crate::model::Stats)) -> Figures {
 
 struct Case {
     state: PlayerState,
-    clock: Option<ClockStatus>,
-    device: Option<DeviceState>,
     muted: bool,
     window: Option<Figures>,
 }
@@ -24,8 +22,6 @@ impl Case {
     fn playing() -> Self {
         Self {
             state: PlayerState::Playing,
-            clock: None,
-            device: None,
             muted: false,
             window: Some(figures(|_| {})),
         }
@@ -35,8 +31,6 @@ impl Case {
         health(&HealthInputs {
             state: self.state,
             stats_silence: Duration::from_secs(9),
-            clock: self.clock.as_ref(),
-            device: self.device,
             muted: self.muted,
             window: self.window.as_ref(),
             thresholds: &config::Health::default(),
@@ -65,11 +59,7 @@ fn down_and_stalled_are_faulty() {
 
 #[test]
 fn no_verdict_when_not_playing() {
-    for state in [
-        PlayerState::Idle,
-        PlayerState::Stopped,
-        PlayerState::Unknown,
-    ] {
+    for state in [PlayerState::Idle, PlayerState::Unknown] {
         assert_eq!(
             Case {
                 state,
@@ -79,33 +69,6 @@ fn no_verdict_when_not_playing() {
             None
         );
     }
-}
-
-#[test]
-fn clock_and_device() {
-    let c = Case {
-        clock: Some(ClockStatus("no_master".into())),
-        ..Case::playing()
-    };
-    assert_eq!(
-        verdict(&c),
-        (Level::Faulty, "AirPlay clock not ready".into())
-    );
-    let c = Case {
-        device: Some(DeviceState::Busy),
-        ..Case::playing()
-    };
-    assert_eq!(verdict(&c), (Level::Faulty, "Output device busy".into()));
-}
-
-#[test]
-fn faulty_beats_degraded() {
-    let c = Case {
-        device: Some(DeviceState::Busy),
-        window: Some(figures(|b| b.input.missing_packets = Some(10))),
-        ..Case::playing()
-    };
-    assert_eq!(verdict(&c).0, Level::Faulty);
 }
 
 #[test]
@@ -155,8 +118,6 @@ fn clean() {
         (Level::Clean, "Audio clean".into())
     );
     let c = Case {
-        clock: Some(ClockStatus("ok".into())),
-        device: Some(DeviceState::Playing),
         window: None,
         ..Case::playing()
     };
@@ -164,18 +125,10 @@ fn clean() {
 }
 
 #[test]
-fn not_clean_without_faults() {
+fn muted_is_not_clean() {
     let c = Case {
         muted: true,
         ..Case::playing()
     };
     assert_eq!(verdict(&c), (Level::Degraded, "Muted".into()));
-    let c = Case {
-        device: Some(DeviceState::Connected),
-        ..Case::playing()
-    };
-    assert_eq!(
-        verdict(&c),
-        (Level::Degraded, "Output device not playing".into())
-    );
 }

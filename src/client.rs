@@ -32,7 +32,7 @@ pub fn command(base: &str, action: &str) -> Result<()> {
         .with_context(|| format!("cannot reach the service at {base}"))?;
     match response.status().as_u16() {
         204 => Ok(()),
-        409 => bail!("the player is not available (down, stopped or unknown)"),
+        409 => bail!("the player is not available (down or unknown)"),
         code => bail!("{url} answered HTTP {code}"),
     }
 }
@@ -44,7 +44,6 @@ struct View {
     state: String,
     health: Option<HealthView>,
     now_playing: NowPlayingView,
-    instance: Option<InstanceView>,
     figures: Option<FiguresView>,
     history_faults: u64,
     history_window_secs: u64,
@@ -69,16 +68,9 @@ struct NowPlayingView {
 }
 
 #[derive(Deserialize)]
-struct InstanceView {
-    version: String,
-    backend: String,
-}
-
-#[derive(Deserialize)]
 struct FiguresView {
-    avg_sync_error_ms: Option<f64>,
+    sync_error_ms: Option<f64>,
     min_dac_queue_ms: Option<f64>,
-    output_fps_raw: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -159,12 +151,10 @@ fn summary(v: &View, tz: &TimeZone, color: bool) -> String {
     line("Format", conversion);
     if let Some(f) = &v.figures {
         let parts: Vec<String> = [
-            f.avg_sync_error_ms
+            f.sync_error_ms
                 .map(|ms| format!("sync error {} ms", num::fixed(ms, 1))),
             f.min_dac_queue_ms
                 .map(|ms| format!("min DAC queue {} ms", num::fixed(ms, 0))),
-            f.output_fps_raw
-                .map(|fps| format!("output {} fps", num::fixed(fps, 1))),
         ]
         .into_iter()
         .flatten()
@@ -175,9 +165,6 @@ fn summary(v: &View, tz: &TimeZone, color: bool) -> String {
             "Dropouts",
             format!("{} in the last {mins} min", v.history_faults),
         );
-    }
-    if let Some(i) = &v.instance {
-        line("Version", format!("{} ({})", i.version, i.backend));
     }
     if let Some(seen) = v.last_seen {
         line(

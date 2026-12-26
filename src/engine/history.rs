@@ -14,9 +14,8 @@ pub struct Point {
     /// Unix seconds.
     pub ts: f64,
     pub sync_error_ms: Option<f64>,
-    /// Lowest and highest DAC queue in the window.
+    /// Lowest DAC queue in the window.
     pub min_dac_queue_ms: Option<f64>,
-    pub max_dac_queue_ms: Option<f64>,
     pub level: Option<Level>,
     /// Audible faults in the window ending here.
     pub faults: u64,
@@ -55,7 +54,6 @@ impl History {
             ts,
             sync_error_ms: None,
             min_dac_queue_ms: None,
-            max_dac_queue_ms: None,
             level: None,
             faults: 0,
         });
@@ -70,10 +68,6 @@ impl History {
         {
             self.points.pop_front();
         }
-    }
-
-    pub fn clear(&mut self) {
-        self.points.clear();
     }
 
     pub fn points(&self) -> impl Iterator<Item = &Point> {

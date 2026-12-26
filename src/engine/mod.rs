@@ -6,28 +6,30 @@
 pub mod events;
 pub mod health;
 pub mod history;
+pub mod interval;
 pub mod msg;
-pub mod restarts;
 pub mod sessions;
 pub mod smooth;
 pub mod state;
+pub mod summary;
 pub mod window;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::config::{self, Config};
-use crate::model::{ClockStatus, DeviceState, Instance, Stats, Status, Volume};
+use crate::model::{PlayerStatistics, Stats, Status, StreamType, Volume};
 use crate::mqtt::LinkEvent;
-use crate::snapshot::{Cover, InstanceInfo, NowPlaying, Snapshot};
+use crate::snapshot::{Cover, NowPlaying, Snapshot};
 use events::{Event, EventLog, Kind};
 use health::{Health, HealthInputs};
 use history::{History, Point};
+use interval::Interval;
 use msg::Msg;
-use restarts::{Observation, RestartTracker};
 use sessions::SessionStore;
 use smooth::{Smoothed, Smoother};
 use state::{PlayerState, StateInputs};
+use summary::SummaryTracker;
 use window::{Figures, WindowTracker};
 
 /// The time of an input, on both clocks.
@@ -79,14 +81,6 @@ impl From<&Config> for Settings {
     }
 }
 
-/// Conditions whose changes are reported as events.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Conditions {
-    state: PlayerState,
-    clock_problem: bool,
-    device_busy: bool,
-}
-
 #[derive(Debug)]
 pub struct Engine {
     settings: Settings,
@@ -95,12 +89,11 @@ pub struct Engine {
     connected_at: Option<Instant>,
 
     status: Option<Status>,
-    instance: Option<Instance>,
+    /// Since when the player is offline.
+    offline_since: Option<Instant>,
     active: Option<bool>,
     playing: Option<bool>,
     playing_since: Option<Instant>,
-    clock: Option<ClockStatus>,
-    device: Option<DeviceState>,
 
     title: Option<String>,
     artist: Option<String>,
@@ -109,12 +102,21 @@ pub struct Engine {
     volume: Option<Volume>,
     cover: Option<Arc<Cover>>,
 
+    stream_type: Option<StreamType>,
+    source_format: Option<String>,
+    output_format: Option<String>,
+
+    /// For a player that sends raw counters.
     sessions: SessionStore,
-    /// Session of the latest `session_source`: what is playing now.
-    source_session: Option<String>,
-    /// Session of the latest `stats`.
-    stats_session: Option<String>,
     windows: WindowTracker,
+    /// Its latest session. `None` once the other kind sends statistics.
+    counters_session: Option<String>,
+    /// For a player that sends ready-made figures.
+    summary: SummaryTracker,
+    interval: Interval,
+
+    /// Session of the latest statistics.
+    stats_session: Option<String>,
     figures: Option<Figures>,
     smoother: Smoother,
     smoothed: Option<Smoothed>,
@@ -125,8 +127,8 @@ pub struct Engine {
 
     history: History,
     events: EventLog,
-    restarts: RestartTracker,
-    conditions: Conditions,
+    /// At the end of the previous step.
+    last_state: PlayerState,
 }
 
 impl Engine {
@@ -139,34 +141,32 @@ impl Engine {
             connected: false,
             connected_at: None,
             status: None,
-            instance: None,
+            offline_since: None,
             active: None,
             playing: None,
             playing_since: None,
-            clock: None,
-            device: None,
             title: None,
             artist: None,
             album: None,
             client_name: None,
             volume: None,
             cover: None,
+            stream_type: None,
+            source_format: None,
+            output_format: None,
             sessions: SessionStore::default(),
-            source_session: None,
-            stats_session: None,
             windows: WindowTracker::default(),
+            counters_session: None,
+            summary: SummaryTracker::default(),
+            interval: Interval::default(),
+            stats_session: None,
             figures: None,
             smoother: Smoother::default(),
             smoothed: None,
             last_stats_at: None,
             last_stats_wall: None,
             last_seen_wall: None,
-            restarts: RestartTracker::default(),
-            conditions: Conditions {
-                state: PlayerState::Unknown,
-                clock_problem: false,
-                device_busy: false,
-            },
+            last_state: PlayerState::Unknown,
         }
     }
 
@@ -178,6 +178,7 @@ impl Engine {
             Input::Link(LinkEvent::Connected) => {
                 self.connected = true;
                 self.connected_at = Some(now.mono);
+                self.interval.pause();
             }
             Input::Link(LinkEvent::Disconnected) => {
                 self.connected = false;
@@ -216,23 +217,37 @@ impl Engine {
 
     fn apply(&mut self, m: Msg, retain: bool, now: Now, out: &mut Vec<Event>) {
         match m {
-            Msg::Status(s) => {
-                if let Some(obs) = self.restarts.on_status(s, now.mono) {
-                    out.push(self.observation(obs, now));
-                }
-                self.status = Some(s);
-            }
-            Msg::Instance(i) => self.apply_instance(i, now, out),
+            Msg::Status(s) => self.apply_status(s, retain, now, out),
             Msg::Active(a) => self.active = Some(a),
-            Msg::Playing(p) => self.apply_playing(p, now, out),
+            Msg::Playing(p) => self.apply_playing(p, retain, now, out),
             Msg::SessionSource(s) => {
-                self.source_session = Some(s.session.clone());
+                if !retain {
+                    // Now playing. Formats of the player before are outdated.
+                    self.counters_session = Some(s.session.clone());
+                    (self.source_format, self.output_format) = (None, None);
+                }
                 self.sessions.set_source(s);
             }
             Msg::SessionOutput(o) => self.sessions.set_output(o),
-            Msg::ClockStatus(c) => self.clock = c,
-            Msg::DeviceState(d) => self.device = d,
-            Msg::Stats(s) => self.apply_stats(*s, retain, now, out),
+            Msg::StreamType(t) => self.stream_type = t,
+            Msg::SourceFormat(f) => self.source_format = f,
+            Msg::OutputFormat(f) => self.output_format = f,
+            // Statistics of the past say nothing about now, and may come from
+            // a player that another one has replaced.
+            Msg::Stats(_)
+            | Msg::PlayerStatistics(_)
+            | Msg::ReceiverStatistics(_)
+            | Msg::InputCount(_)
+            | Msg::PlayStart
+                if retain => {}
+            Msg::Stats(s) => self.apply_stats(*s, now, out),
+            Msg::PlayerStatistics(p) => self.apply_player_statistics(p, now, out),
+            Msg::ReceiverStatistics(r) => self.summary.on_receiver(r),
+            Msg::InputCount(c) => self.summary.on_input_count(c),
+            Msg::PlayStart => {
+                self.summary.on_play_start();
+                self.interval.pause();
+            }
             Msg::Title(t) => self.title = t,
             Msg::Artist(a) => self.artist = a,
             Msg::Album(a) => self.album = a,
@@ -252,30 +267,52 @@ impl Engine {
         }
     }
 
-    fn apply_instance(&mut self, i: Instance, now: Now, out: &mut Vec<Event>) {
-        if self.restarts.is_new_instance(&i.instance) {
-            self.history.clear();
-            self.windows.reset();
-            self.smoother.reset();
+    fn apply_status(&mut self, s: Status, retain: bool, now: Now, out: &mut Vec<Event>) {
+        let previous = self.status.replace(s);
+        let changed = previous != Some(s);
+        match s {
+            Status::Offline if changed => {
+                self.offline_since = Some(now.mono);
+                // What it played is over, whatever it says when it is back.
+                let was_playing = self.playing.take() == Some(true);
+                // The first status seen is the current state, not a change.
+                if previous.is_some() {
+                    let detail = if was_playing {
+                        "Stopped, crashed or cut off, while playing"
+                    } else {
+                        "Stopped, crashed or cut off"
+                    };
+                    out.push(self.event(Kind::ConnectionLost, now, "Connection lost", detail));
+                }
+            }
+            Status::Offline => {}
+            Status::Online => {
+                if changed || !retain {
+                    // It may be another player, or one with other settings.
+                    self.interval = Interval::default();
+                    self.stats_session = None;
+                }
+                if let Some(since) = self.offline_since.take() {
+                    let outage = now.mono.saturating_duration_since(since);
+                    let detail = format!("Back after {}", duration_text(outage));
+                    out.push(self.event(Kind::BackOnline, now, "Back online", detail));
+                }
+            }
         }
-        if let Some(obs) = self.restarts.on_instance(&i.instance, now.mono) {
-            out.push(self.observation(obs, now));
-        }
-        if i.stats_interval.is_none() {
-            tracing::warn!(
-                "Shairport Sync doesn't publish stats_interval; stall detection is off until it does"
-            );
-        }
-        self.instance = Some(i);
     }
 
-    fn apply_playing(&mut self, playing: bool, now: Now, out: &mut Vec<Event>) {
+    fn apply_playing(&mut self, playing: bool, retain: bool, now: Now, out: &mut Vec<Event>) {
+        if retain && self.status == Some(Status::Offline) {
+            return; // From before it went offline.
+        }
         let previous = self.playing.replace(playing);
+        if previous != Some(playing) {
+            self.interval.pause();
+        }
         if playing && previous != Some(true) {
             self.playing_since = Some(now.mono);
         }
-        // Retained values may predate a failure (§5.2), and the first value
-        // seen is the current state, not a change.
+        // The first value seen is the current state, not a change.
         if self.status != Some(Status::Online) || previous.is_none() || previous == Some(playing) {
             return;
         }
@@ -291,19 +328,37 @@ impl Engine {
         }
     }
 
-    fn apply_stats(&mut self, stats: Stats, retain: bool, now: Now, out: &mut Vec<Event>) {
-        if !retain {
-            self.last_stats_at = Some(now.mono);
-            self.last_stats_wall = Some(now.wall);
-        }
+    fn apply_stats(&mut self, stats: Stats, now: Now, out: &mut Vec<Event>) {
+        self.stats_arrived(now);
         self.stats_session = Some(stats.session.clone());
+        self.counters_session = Some(stats.session.clone());
         let Some(formats) = self.sessions.formats(&stats.session) else {
             tracing::debug!("skipping stats: session formats not known yet");
             return;
         };
-        let Some(figures) = self.windows.push(stats, &formats) else {
-            return;
-        };
+        if let Some(figures) = self.windows.push(stats, &formats) {
+            self.apply_figures(figures, now, out);
+        }
+    }
+
+    fn apply_player_statistics(&mut self, p: PlayerStatistics, now: Now, out: &mut Vec<Event>) {
+        let window_secs = self.stats_arrived(now).unwrap_or(0.0);
+        let figures = self.summary.push(p, window_secs);
+        self.stats_session = Some(self.summary.session());
+        self.counters_session = None;
+        if let Some(figures) = figures {
+            self.apply_figures(figures, now, out);
+        }
+    }
+
+    /// Returns the seconds the statistics cover, if known.
+    fn stats_arrived(&mut self, now: Now) -> Option<f64> {
+        self.last_stats_at = Some(now.mono);
+        self.last_stats_wall = Some(now.wall);
+        self.interval.arrived(now.mono)
+    }
+
+    fn apply_figures(&mut self, figures: Figures, now: Now, out: &mut Vec<Event>) {
         let faults = figures.faults;
         self.smoothed = Some(self.smoother.push(&figures));
         self.figures = Some(figures);
@@ -311,9 +366,8 @@ impl Engine {
         self.history.push(Point {
             at: now.mono,
             ts: now.unix(),
-            sync_error_ms: self.figures.as_ref().and_then(|f| f.avg_sync_error_ms),
+            sync_error_ms: self.figures.as_ref().and_then(|f| f.sync_error_ms),
             min_dac_queue_ms: self.figures.as_ref().and_then(|f| f.min_dac_queue_ms),
-            max_dac_queue_ms: self.figures.as_ref().and_then(|f| f.max_dac_queue_ms),
             level,
             faults: faults.total(),
         });
@@ -322,26 +376,20 @@ impl Engine {
         }
     }
 
-    /// Reports changes of state and of conditions as events.
+    /// Reports changes of state as events.
     fn report_changes(&mut self, now: Now, out: &mut Vec<Event>) {
         let state = self.state(now);
-        let online = self.status == Some(Status::Online);
-        let current = Conditions {
-            state,
-            clock_problem: online && self.clock.as_ref().is_some_and(|c| !c.is_ok()),
-            device_busy: online && self.device == Some(DeviceState::Busy),
-        };
-        let previous = std::mem::replace(&mut self.conditions, current);
+        let previous = std::mem::replace(&mut self.last_state, state);
 
         // Time not playing is a gap in the plot. It is marked at both ends,
         // because a session's last stats can arrive after playing stops. A
         // stall ends with stats, which are already in the history by now.
-        let playing = |c: Conditions| c.state == PlayerState::Playing;
-        if playing(current) != playing(previous) && previous.state != PlayerState::Stalled {
+        let playing = |s: PlayerState| s == PlayerState::Playing;
+        if playing(state) != playing(previous) && previous != PlayerState::Stalled {
             self.history.push_gap(now.mono, now.unix());
         }
 
-        if current.state == PlayerState::Stalled && previous.state != PlayerState::Stalled {
+        if state == PlayerState::Stalled && previous != PlayerState::Stalled {
             let secs = self.stats_silence(now).as_secs();
             out.push(self.event(
                 Kind::Stalled,
@@ -350,56 +398,8 @@ impl Engine {
                 format!("No statistics for {secs} s"),
             ));
         }
-        if previous.state == PlayerState::Stalled && current.state != PlayerState::Stalled {
+        if previous == PlayerState::Stalled && state != PlayerState::Stalled {
             out.push(self.event(Kind::Recovered, now, "Recovered", "Statistics resumed"));
-        }
-        if current.clock_problem && !previous.clock_problem {
-            let detail = self
-                .clock
-                .as_ref()
-                .map(ClockStatus::describe)
-                .unwrap_or_default();
-            out.push(self.event(Kind::ClockProblem, now, "AirPlay clock not ready", detail));
-        }
-        if current.device_busy && !previous.device_busy {
-            out.push(self.event(
-                Kind::DeviceBusy,
-                now,
-                "Output device busy",
-                "Another program holds the device",
-            ));
-        }
-    }
-
-    fn observation(&mut self, obs: Observation, now: Now) -> Event {
-        match obs {
-            Observation::ConnectionLost => {
-                let detail = if self.playing == Some(true) {
-                    "No clean disconnect, while playing"
-                } else {
-                    "No clean disconnect"
-                };
-                self.event(Kind::ConnectionLost, now, "Connection lost", detail)
-            }
-            Observation::Stopped => self.event(Kind::Stopped, now, "Stopped", "Clean stop"),
-            Observation::BackOnline { outage } => self.event(
-                Kind::BackOnline,
-                now,
-                "Back online",
-                format!("Back after {}, no restart", duration_text(outage)),
-            ),
-            Observation::Restarted => self.event(
-                Kind::Restarted,
-                now,
-                "Restarted",
-                "Clean stop, then started again",
-            ),
-            Observation::Crashed => self.event(
-                Kind::Crashed,
-                now,
-                "Crashed",
-                "Started again without a clean stop",
-            ),
         }
     }
 
@@ -407,16 +407,7 @@ impl Engine {
         self.events.push(kind, now.unix() as i64, title, detail)
     }
 
-    /// Shairport Sync's `stats_interval`, from `instance`; `0` (no stall
-    /// detection) until a player that publishes it is seen.
-    fn stats_interval(&self) -> f64 {
-        self.instance
-            .as_ref()
-            .and_then(|i| i.stats_interval)
-            .unwrap_or(0.0)
-    }
-
-    /// Time since a `stats` message last arrived, or since one could first
+    /// Time since statistics last arrived, or since they could first
     /// be expected (playback started, broker connected), whichever is latest.
     fn stats_silence(&self, now: Now) -> Duration {
         [self.last_stats_at, self.playing_since, self.connected_at]
@@ -431,7 +422,7 @@ impl Engine {
             connected: self.connected,
             status: self.status,
             playing: self.playing == Some(true),
-            stats_interval: self.stats_interval(),
+            stats_interval: self.interval.secs(),
             stats_silence: self.stats_silence(now),
         })
     }
@@ -441,8 +432,6 @@ impl Engine {
         health::health(&HealthInputs {
             state,
             stats_silence: self.stats_silence(now),
-            clock: self.clock.as_ref(),
-            device: self.device,
             muted: self.volume.is_some_and(|v| v.is_muted()),
             // Only a window of the session playing now says anything about now.
             window: self
@@ -453,17 +442,23 @@ impl Engine {
         })
     }
 
+    /// Formats come from raw metadata, if published. Otherwise a player that
+    /// sends raw counters describes its session.
     fn source_format(&self) -> Option<String> {
-        let session = self.source_session.as_ref()?;
-        Some(self.sessions.source(session)?.describe())
+        self.source_format.clone().or_else(|| {
+            let session = self.counters_session.as_ref()?;
+            Some(self.sessions.source(session)?.describe())
+        })
+    }
+
+    fn output_format(&self) -> Option<String> {
+        self.output_format.clone().or_else(|| {
+            let session = self.counters_session.as_ref()?;
+            Some(self.sessions.formats(session)?.output.describe())
+        })
     }
 
     pub fn snapshot(&self, now: Now) -> Snapshot {
-        let online = self.status == Some(Status::Online);
-        let formats = self
-            .source_session
-            .as_ref()
-            .and_then(|s| self.sessions.formats(s));
         Snapshot {
             at: now.unix(),
             player: self.settings.player_name.clone(),
@@ -475,25 +470,13 @@ impl Engine {
                 artist: self.artist.clone(),
                 album: self.album.clone(),
                 client_name: self.client_name.clone(),
-                stream_type: self
-                    .source_session
-                    .as_ref()
-                    .and_then(|s| self.sessions.source(s))
-                    .map(|s| s.stream_type),
+                stream_type: self.stream_type,
                 source_format: self.source_format(),
-                output_format: formats.map(|f| f.output.describe()),
+                output_format: self.output_format(),
                 volume: self.volume.map(|v| v.airplay),
                 muted: self.volume.is_some_and(|v| v.is_muted()),
                 cover_hash: self.cover.as_ref().map(|c| c.hash.clone()),
             },
-            instance: self.instance.as_ref().map(|i| InstanceInfo {
-                start_time: i.start_time,
-                version: i.version.clone(),
-                backend: i.backend.clone(),
-            }),
-            // Other topics only describe the player while it is online.
-            clock_status: self.clock.as_ref().filter(|_| online).map(|c| c.0.clone()),
-            device_state: self.device.filter(|_| online),
             figures: self.figures.clone(),
             smoothed: self.smoothed.clone(),
             history_faults: self.history.faults(),

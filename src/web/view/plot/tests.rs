@@ -8,7 +8,6 @@ fn point(ts: f64, v: Option<f64>) -> Point {
         ts,
         sync_error_ms: v,
         min_dac_queue_ms: None,
-        max_dac_queue_ms: None,
         level: None,
         faults: 0,
     }
@@ -64,7 +63,7 @@ fn large_values_widen_the_scale() {
 fn just_past_a_step_barely_widens_the_scale() {
     let pts = [Point {
         sync_error_ms: Some(2.1),
-        ..queue_point(0.0, Some((15.0, 21.0)), 0)
+        ..queue_point(0.0, Some(21.0), 0)
     }];
     let svg = plot(&pts, 600, pts[pts.len() - 1].ts).into_string();
     for label in ["2.5 ms<br>late", "2.5 ms<br>early", "25 ms", "12.5 ms"] {
@@ -79,44 +78,37 @@ fn empty() {
     assert!(!svg.contains("polyline"));
 }
 
-fn queue_point(ts: f64, queue: Option<(f64, f64)>, faults: u64) -> Point {
+fn queue_point(ts: f64, queue: Option<f64>, faults: u64) -> Point {
     Point {
-        min_dac_queue_ms: queue.map(|q| q.0),
-        max_dac_queue_ms: queue.map(|q| q.1),
+        min_dac_queue_ms: queue,
         faults,
         ..point(ts, Some(0.0))
     }
 }
 
 #[test]
-fn dac_queue_band_and_fault_ticks() {
+fn dac_queue_line_and_fault_ticks() {
     let pts = [
-        queue_point(0.0, Some((100.0, 120.0)), 0),
-        queue_point(300.0, Some((40.0, 120.0)), 0),
+        queue_point(0.0, Some(100.0), 0),
+        queue_point(300.0, Some(140.0), 0),
         queue_point(400.0, None, 0),
-        queue_point(600.0, Some((0.0, 10.0)), 2),
+        queue_point(600.0, Some(0.0), 2),
     ];
     let svg = plot(&pts, 600, pts[pts.len() - 1].ts).into_string();
-    // 120 ms rounds the axis up to 150 ms. 0 ms sits on the bottom gridline at 116.
+    // 140 ms rounds the axis up to 150 ms. 0 ms sits on the bottom gridline at 116.
     assert!(
         svg.contains(">150 ms</span>") && svg.contains(">0 ms</span>"),
         "{svg}"
     );
     // The low line, broken at the gap.
     assert!(
-        svg.contains(r#"class="queue-line" points="0.0,41.3 160.0,86.1""#),
+        svg.contains(r#"class="queue-line" points="0.0,41.3 160.0,11.5""#),
         "{svg}"
     );
     assert!(
         svg.contains(r#"class="queue-line" points="320.0,116.0 320.0,116.0""#),
         "{svg}"
     );
-    // The band: highs forward, lows back. A lone point has no band.
-    assert!(
-        svg.contains(r#"class="queue-band" points="0.0,26.4 160.0,26.4 160.0,86.1 0.0,41.3""#),
-        "{svg}"
-    );
-    assert_eq!(svg.matches("queue-band").count(), 1, "{svg}");
     // One tick for the window with faults, on the baseline.
     assert_eq!(svg.matches(r#"class="fault""#).count(), 1, "{svg}");
     assert!(
@@ -128,7 +120,7 @@ fn dac_queue_band_and_fault_ticks() {
 
 #[test]
 fn queue_axis_has_a_floor() {
-    let pts = [queue_point(0.0, Some((1.0, 3.0)), 0)];
+    let pts = [queue_point(0.0, Some(3.0), 0)];
     let svg = plot(&pts, 600, pts[pts.len() - 1].ts).into_string();
     assert!(svg.contains(">20 ms</span>"), "{svg}");
 }

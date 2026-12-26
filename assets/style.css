@@ -229,7 +229,6 @@ label.cover:has(input:focus-visible) { outline: 2px solid var(--text); outline-o
 .plot { display: block; min-width: 0; }
 .plot .grid { stroke: rgba(255,255,255,.08); vector-effect: non-scaling-stroke; }
 .plot .zero { stroke: rgba(255,255,255,.14); stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
-.plot .queue-band { fill: var(--cyan); fill-opacity: .2; }
 .plot .queue-line, .plot .sync-line {
   fill: none;
   stroke-width: 2;
@@ -243,7 +242,7 @@ label.cover:has(input:focus-visible) { outline: 2px solid var(--text); outline-o
 
 .figures {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(130px, 30%), 1fr)); /* at most 3 */
   gap: 16px 14px;
 }
 .figure { display: flex; flex-direction: column; gap: 2px; }
@@ -263,7 +262,6 @@ label.cover:has(input:focus-visible) { outline: 2px solid var(--text); outline-o
   background: rgba(255,255,255,.08);
   color: var(--text-2);
 }
-.chip.good { color: var(--green-text); }
 .chip.warn { background: rgba(245,179,61,.16); color: var(--warn-text); }
 
 /* Events */

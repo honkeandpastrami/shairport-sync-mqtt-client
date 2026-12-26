@@ -6,8 +6,7 @@ fn summary_from_snapshot_json() {
         "health":{"level":"clean","cause":"clean","reason":"Audio clean"},
         "now_playing":{"title":"Song","artist":"Artist","album":null,"client_name":"Test iPhone",
           "source_format":"AAC 48 kHz","output_format":"S32_LE 48 kHz"},
-        "instance":{"start_time":1,"version":"5.8.3","backend":"alsa"},
-        "figures":{"avg_sync_error_ms":0.42,"min_dac_queue_ms":116.2,"output_fps_raw":null},
+        "figures":{"sync_error_ms":0.42,"min_dac_queue_ms":116.2},
         "history_faults":0,"history_window_secs":600,
         "events":[{"id":1,"ts":1797796000,"kind":"started_playing","severity":"ok","title":"Started playing","detail":"Test iPhone"}],
         "last_seen":1797796618.0}"#;

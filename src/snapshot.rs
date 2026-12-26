@@ -1,6 +1,6 @@
 //! The snapshot: everything the web page, the CLI and the republisher show,
-//! built by the engine after every input (spec §6.7). Never carries the
-//! instance id, pid or session ids.
+//! built by the engine after every input (spec §6.7). Never carries
+//! session ids.
 
 use std::sync::Arc;
 
@@ -13,7 +13,7 @@ use crate::engine::history::Point;
 use crate::engine::smooth::Smoothed;
 use crate::engine::state::PlayerState;
 use crate::engine::window::Figures;
-use crate::model::{DeviceState, StreamType};
+use crate::model::StreamType;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Snapshot {
@@ -21,14 +21,10 @@ pub struct Snapshot {
     pub at: f64,
     pub player: String,
     pub state: PlayerState,
-    /// `None` when there is no verdict (IDLE, STOPPED, UNKNOWN).
+    /// `None` when there is no verdict (IDLE, UNKNOWN).
     pub health: Option<Health>,
     pub broker_connected: bool,
     pub now_playing: NowPlaying,
-    /// Last known; kept while the player is down.
-    pub instance: Option<InstanceInfo>,
-    pub clock_status: Option<String>,
-    pub device_state: Option<DeviceState>,
     /// The latest window; last known while not playing.
     pub figures: Option<Figures>,
     /// The figures the page's tiles show, smoothed over recent windows.
@@ -41,7 +37,7 @@ pub struct Snapshot {
     pub events: Vec<Event>,
     /// Latest message from Shairport Sync, Unix seconds.
     pub last_seen: Option<f64>,
-    /// Latest `stats` message, Unix seconds.
+    /// Latest statistics, Unix seconds.
     pub last_stats: Option<f64>,
     /// The current cover, served at `/cover`.
     #[serde(skip)]
@@ -64,14 +60,6 @@ pub struct NowPlaying {
     pub muted: bool,
     /// Identifies the current cover for caching. Never displayed.
     pub cover_hash: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct InstanceInfo {
-    /// Unix seconds, by the player's clock.
-    pub start_time: u64,
-    pub version: String,
-    pub backend: String,
 }
 
 #[derive(Debug, PartialEq)]

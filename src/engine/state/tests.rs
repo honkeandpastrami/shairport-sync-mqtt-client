@@ -5,7 +5,7 @@ fn inputs() -> StateInputs {
         connected: true,
         status: Some(Status::Online),
         playing: false,
-        stats_interval: 2.0,
+        stats_interval: Some(2.0),
         stats_silence: Duration::ZERO,
     }
 }
@@ -25,26 +25,20 @@ fn unknown_when_disconnected_or_no_status() {
     // Disconnected wins even over a known status.
     let i = StateInputs {
         connected: false,
-        status: Some(Status::Lost),
+        status: Some(Status::Offline),
         ..inputs()
     };
     assert_eq!(evaluate(&i), PlayerState::Unknown);
 }
 
 #[test]
-fn down_and_stopped_ignore_playing() {
-    let i = StateInputs {
-        status: Some(Status::Lost),
-        playing: true,
-        ..inputs()
-    };
-    assert_eq!(evaluate(&i), PlayerState::Down);
+fn down_ignores_playing() {
     let i = StateInputs {
         status: Some(Status::Offline),
         playing: true,
         ..inputs()
     };
-    assert_eq!(evaluate(&i), PlayerState::Stopped);
+    assert_eq!(evaluate(&i), PlayerState::Down);
 }
 
 #[test]
@@ -62,7 +56,7 @@ fn stalled_after_three_intervals() {
 fn never_stalled_when_statistics_are_off() {
     let i = StateInputs {
         playing: true,
-        stats_interval: 0.0,
+        stats_interval: None,
         stats_silence: Duration::from_secs(3600),
         ..inputs()
     };
@@ -76,30 +70,4 @@ fn idle_is_never_stalled() {
         ..inputs()
     };
     assert_eq!(evaluate(&i), PlayerState::Idle);
-}
-
-#[test]
-fn clean_audio_rule() {
-    let ok = ClockStatus("ok".into());
-    let bad = ClockStatus("not_ready".into());
-    let p = PlayerState::Playing;
-    assert!(is_clean_audio(p, None, None, false, 0));
-    assert!(is_clean_audio(
-        p,
-        Some(&ok),
-        Some(DeviceState::Playing),
-        false,
-        0
-    ));
-    assert!(!is_clean_audio(PlayerState::Idle, None, None, false, 0));
-    assert!(!is_clean_audio(p, Some(&bad), None, false, 0));
-    assert!(!is_clean_audio(
-        p,
-        None,
-        Some(DeviceState::Connected),
-        false,
-        0
-    ));
-    assert!(!is_clean_audio(p, None, None, true, 0));
-    assert!(!is_clean_audio(p, None, None, false, 1));
 }

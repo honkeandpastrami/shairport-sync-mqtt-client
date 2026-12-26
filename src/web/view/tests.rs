@@ -12,12 +12,11 @@ use crate::engine::health::{Cause, Health};
 use crate::engine::history::Point;
 use crate::engine::smooth::Smoothed;
 use crate::engine::window::{Faults, Figures};
-use crate::model::{DeviceState, StreamType};
-use crate::snapshot::{Cover, InstanceInfo, NowPlaying};
+use crate::model::StreamType;
+use crate::snapshot::{Cover, NowPlaying};
 use crate::web::zones::ZoneCache;
 
 pub const SESSION_ID: &str = "3b8e01d4c2a97f60";
-pub const INSTANCE_ID: &str = "9f1c2a7be04d5531";
 /// 2026-12-20 20:57:00 in Madrid.
 pub const NOW: f64 = 1_797_796_620.0;
 
@@ -32,54 +31,28 @@ pub fn ctx() -> Ctx {
 fn figures() -> Figures {
     Figures {
         session: SESSION_ID.into(),
-        stream_type: StreamType::Buffered,
         window_secs: 2.0,
-        avg_sync_error_ms: Some(0.42),
-        sync_window_ms: Some(1.2),
-        net_correction_ppm: Some(3.0),
-        all_correction_ppm: Some(12.0),
-        output_fps_raw: Some(48_000.1),
-        output_fps_corrected: Some(47_999.9),
-        received_fps: None,
+        sync_error_ms: Some(0.42),
+        corrections_ppm: Some(14.0),
         input_kbit_s: Some(256.0),
-        silence_fraction: Some(0.0),
-        missing_packets: Some(0),
-        late_packets: Some(0),
-        too_late_packets: Some(0),
-        resend_requests: Some(0),
+        min_dac_queue_ms: Some(116.0),
+        min_buffer_ms: Some(1600.0),
         faults: Faults {
             missing_packets: Some(0),
             resyncs: Some(0),
-            late_frame_drops: Some(0),
-            output_breaks: Some(0),
+            underruns: Some(0),
         },
-        min_dac_queue_frames: Some(5568),
-        min_dac_queue_ms: Some(116.0),
-        max_dac_queue_ms: Some(118.0),
-        min_buffer_packets: Some(200),
-        max_buffer_packets: Some(220),
-        ap2_buffer_bytes: Some(1_600_000),
-        output_rate: 48000,
-        source_rate: 48000,
-        increments: Default::default(),
     }
 }
 
 /// Differs from the raw window where a test needs to tell them apart.
 fn smoothed() -> Smoothed {
     Smoothed {
-        net_correction_ppm: Some(3.0),
-        all_correction_ppm: Some(12.0),
-        output_fps_corrected: Some(48_000.3),
+        corrections_ppm: Some(12.0),
         min_input_kbit_s: Some(240.0),
         max_input_kbit_s: Some(270.0),
-        silence_fraction: Some(0.0),
         min_dac_queue_ms: Some(104.0),
-        max_dac_queue_ms: Some(120.0),
-        min_buffer_packets: Some(190.0),
-        max_buffer_packets: Some(230.0),
-        min_ap2_buffer_bytes: Some(400_000.0),
-        max_ap2_buffer_bytes: Some(1_600_000.0),
+        min_buffer_ms: Some(1550.0),
     }
 }
 
@@ -114,13 +87,6 @@ pub fn playing() -> Snapshot {
             muted: false,
             cover_hash: Some("0123456789abcdef".into()),
         },
-        instance: Some(InstanceInfo {
-            start_time: 1_797_754_320,
-            version: "5.8.3-dev".into(),
-            backend: "alsa".into(),
-        }),
-        clock_status: Some("ok".into()),
-        device_state: Some(DeviceState::Playing),
         figures: Some(figures()),
         smoothed: Some(smoothed()),
         history_faults: 0,
@@ -131,7 +97,6 @@ pub fn playing() -> Snapshot {
                 ts: NOW - 20.0 + 2.0 * i as f64,
                 sync_error_ms: Some(0.1 * i as f64),
                 min_dac_queue_ms: None,
-                max_dac_queue_ms: None,
                 level: Some(Level::Clean),
                 faults: 0,
             })
@@ -176,7 +141,6 @@ fn assert_clean(html: &str) {
     assert!(!html.contains("..."), "ellipsis");
     assert!(!html.contains("ellipsis"), "text-overflow: ellipsis");
     assert!(!html.contains(SESSION_ID), "session id");
-    assert!(!html.contains(INSTANCE_ID), "instance id");
     assert!(
         !html.contains(">na<") && !html.contains("\u{2014}<"),
         "placeholder figure"
@@ -208,33 +172,38 @@ fn playing_clean() {
     assert_eq!(html.matches(r#"role="status""#).count(), 1, "one status");
     assert!(!html.contains("Audio clean"));
     let stats = zone(Zone::Stats, &s);
+    let labels: Vec<&str> = stats
+        .split(r#"<div class="figure"><span class="label">"#)
+        .skip(1)
+        .map(|t| t.split('<').next().unwrap())
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "Input bitrate",
+            "Min buffer",
+            "Sync error",
+            "Corrections",
+            "Min DAC queue",
+            "DAC format"
+        ]
+    );
     for text in [
-        "Sync error",
-        "0.4",
-        "DAC queue",
-        "104\u{2013}120",
-        "190\u{2013}230",
-        "AP2 buffer",
-        "0.4\u{2013}1.6",
-        "MB",
-        "48,000.3",
+        r#">240–270 <span class="unit">kbit/s"#,
+        r#">1,550 <span class="unit">ms"#,
+        r#">0.4 <span class="unit">ms"#,
+        r#">12 <span class="unit">ppm"#,
+        r#">104 <span class="unit">ms"#,
         r#"S32_LE <span class="unit">48 kHz</span>"#,
-        "240\u{2013}270",
-        "Drift",
-        "Jitter corrections",
-        "Clock ok",
-        "ALSA playing",
-        "Version 5.8.3-dev",
-        "Up since 09:12",
+        "Missing packets 0",
+        "Resyncs 0",
+        "Underruns 0",
+        "0 dropouts in 10 min",
     ] {
         assert!(stats.contains(text), "{text} in {stats}");
     }
     assert!(
-        !stats.contains("Received rate"),
-        "absent figures are hidden"
-    );
-    assert!(
-        !stats.contains("48,000.1") && !stats.contains(">116"),
+        !stats.contains(">116"),
         "tiles show the smoothed figures, not the latest window"
     );
     assert!(!stats.contains("class=\"stats dim\""));
@@ -270,22 +239,16 @@ fn playing_degraded() {
 fn playing_faulty_is_red() {
     let s = with_state(
         PlayerState::Playing,
-        health(Level::Faulty, Cause::DeviceBusy, "Output device busy"),
+        health(Level::Faulty, Cause::BufferLow, "Output buffer running low"),
     );
     let title = zone(Zone::Title, &s);
-    assert!(title.contains(r#"data-accent="red""#) && title.contains(">Device busy<"));
+    assert!(title.contains(r#"data-accent="red""#) && title.contains(">Low buffer<"));
 }
 
 #[test]
 fn pill_has_at_most_two_words() {
     let problem = |level, cause, reason| (PlayerState::Playing, health(level, cause, reason));
     let mut cases = vec![
-        problem(
-            Level::Faulty,
-            Cause::ClockNotReady,
-            "AirPlay clock not ready",
-        ),
-        problem(Level::Faulty, Cause::DeviceBusy, "Output device busy"),
         problem(Level::Degraded, Cause::Dropouts, "12 dropouts"),
         problem(
             Level::Degraded,
@@ -294,17 +257,11 @@ fn pill_has_at_most_two_words() {
         ),
         problem(Level::Degraded, Cause::SyncErrorHigh, "Sync error high"),
         problem(Level::Degraded, Cause::Muted, "Muted"),
-        problem(
-            Level::Degraded,
-            Cause::DeviceNotPlaying,
-            "Output device not playing",
-        ),
         problem(Level::Clean, Cause::Clean, "Audio clean"),
     ];
     for state in [
         PlayerState::Stalled,
         PlayerState::Idle,
-        PlayerState::Stopped,
         PlayerState::Down,
         PlayerState::Unknown,
     ] {
@@ -326,10 +283,10 @@ fn pill_has_at_most_two_words() {
 fn thresholds_color_figures() {
     let mut s = playing();
     s.smoothed.as_mut().unwrap().min_dac_queue_ms = Some(9.0);
-    s.figures.as_mut().unwrap().avg_sync_error_ms = Some(-6.8);
+    s.figures.as_mut().unwrap().sync_error_ms = Some(-6.8);
     let stats = zone(Zone::Stats, &s);
     assert!(
-        stats.contains(r#"<span class="value warn">9–120 <span class="unit">ms</span>"#),
+        stats.contains(r#"<span class="value warn">9 <span class="unit">ms</span>"#),
         "{stats}"
     );
     assert!(stats.contains("\u{2212}6.8"));
@@ -364,29 +321,18 @@ fn idle() {
 }
 
 #[test]
-fn stopped() {
-    let s = with_state(PlayerState::Stopped, None);
-    assert!(zone(Zone::Title, &s).contains(">Stopped<"));
-    assert_eq!(zone(Zone::Action, &s).matches("disabled").count(), 4);
-    assert!(zone(Zone::Stats, &s).contains("class=\"stats dim\""));
-    assert_clean(&page_html(&s));
-}
-
-#[test]
 fn down() {
     let mut s = with_state(
         PlayerState::Down,
         health(Level::Faulty, Cause::ConnectionLost, "Connection lost"),
     );
     s.last_seen = Some(NOW - 180.0);
-    s.clock_status = None;
-    s.device_state = None;
     let title = zone(Zone::Title, &s);
     assert!(title.contains(">Down<") && title.contains(r#"data-accent="red""#));
     assert!(title.contains("Last seen 20:54 · 3 min ago"));
     assert_eq!(zone(Zone::Action, &s).matches("disabled").count(), 4);
     let stats = zone(Zone::Stats, &s);
-    assert!(stats.contains("class=\"stats dim\"") && stats.contains("Version 5.8.3-dev"));
+    assert!(stats.contains("class=\"stats dim\""));
     assert_clean(&page_html(&s));
 }
 
@@ -407,9 +353,6 @@ fn empty_start() {
         health: None,
         broker_connected: false,
         now_playing: NowPlaying::default(),
-        instance: None,
-        clock_status: None,
-        device_state: None,
         figures: None,
         smoothed: None,
         history: vec![],

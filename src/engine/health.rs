@@ -4,10 +4,9 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use super::state::{PlayerState, is_clean_audio};
+use super::state::PlayerState;
 use super::window::Figures;
 use crate::config;
-use crate::model::{ClockStatus, DeviceState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -33,13 +32,10 @@ impl Level {
 pub enum Cause {
     ConnectionLost,
     Stalled,
-    ClockNotReady,
-    DeviceBusy,
     Dropouts,
     BufferLow,
     SyncErrorHigh,
     Muted,
-    DeviceNotPlaying,
     Clean,
 }
 
@@ -64,8 +60,6 @@ pub struct HealthInputs<'a> {
     pub state: PlayerState,
     /// Time without statistics, for the STALLED reason.
     pub stats_silence: Duration,
-    pub clock: Option<&'a ClockStatus>,
-    pub device: Option<DeviceState>,
     pub muted: bool,
     /// The latest window of the current session, if any.
     pub window: Option<&'a Figures>,
@@ -73,7 +67,7 @@ pub struct HealthInputs<'a> {
 }
 
 /// First match wins. `None` when there is no verdict to give (IDLE,
-/// STOPPED, UNKNOWN).
+/// UNKNOWN).
 pub fn health(i: &HealthInputs) -> Option<Health> {
     match i.state {
         PlayerState::Down => {
@@ -92,21 +86,7 @@ pub fn health(i: &HealthInputs) -> Option<Health> {
             ));
         }
         PlayerState::Playing => {}
-        PlayerState::Idle | PlayerState::Stopped | PlayerState::Unknown => return None,
-    }
-    if i.clock.is_some_and(|c| !c.is_ok()) {
-        return Some(Health::new(
-            Level::Faulty,
-            Cause::ClockNotReady,
-            "AirPlay clock not ready",
-        ));
-    }
-    if i.device == Some(DeviceState::Busy) {
-        return Some(Health::new(
-            Level::Faulty,
-            Cause::DeviceBusy,
-            "Output device busy",
-        ));
+        PlayerState::Idle | PlayerState::Unknown => return None,
     }
     let faults = i.window.map_or(0, |w| w.faults.total());
     if faults > 0 {
@@ -127,7 +107,7 @@ pub fn health(i: &HealthInputs) -> Option<Health> {
                 "Output buffer running low",
             ));
         }
-        if w.avg_sync_error_ms
+        if w.sync_error_ms
             .is_some_and(|ms| ms.abs() > i.thresholds.sync_error_ms_warn)
         {
             return Some(Health::new(
@@ -137,19 +117,10 @@ pub fn health(i: &HealthInputs) -> Option<Health> {
             ));
         }
     }
-    if is_clean_audio(i.state, i.clock, i.device, i.muted, faults) {
-        return Some(Health::new(Level::Clean, Cause::Clean, "Audio clean"));
-    }
-    // Playing without faults, but not clean: the remaining clean-audio
-    // conditions.
     Some(if i.muted {
         Health::new(Level::Degraded, Cause::Muted, "Muted")
     } else {
-        Health::new(
-            Level::Degraded,
-            Cause::DeviceNotPlaying,
-            "Output device not playing",
-        )
+        Health::new(Level::Clean, Cause::Clean, "Audio clean")
     })
 }
 

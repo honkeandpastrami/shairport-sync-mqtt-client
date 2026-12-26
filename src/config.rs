@@ -274,7 +274,7 @@ fn old_layout(text: &str) -> Option<String> {
     (table.contains_key("mqtt") || old_stats_interval).then(|| {
         "this file uses the 0.1 layout: move [mqtt] host, port, username, password_file and \
          client_id to [broker], mqtt.topic to player.topic and mqtt.monitor_topic to \
-         republish.topic, and delete player.stats_interval (Shairport Sync now publishes it)"
+         republish.topic, and delete player.stats_interval (now measured)"
             .to_string()
     })
 }
