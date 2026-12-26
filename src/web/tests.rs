@@ -96,11 +96,7 @@ async fn commands_are_published() {
 
 #[tokio::test]
 async fn commands_are_refused_when_the_player_is_unavailable() {
-    for state in [
-        PlayerState::Down,
-        PlayerState::Stopped,
-        PlayerState::Unknown,
-    ] {
+    for state in [PlayerState::Down, PlayerState::Unknown] {
         let mut a = app(Snapshot { state, ..playing() });
         assert_eq!(
             send(&a, "POST", "/airplay/cmd/play").await.status(),

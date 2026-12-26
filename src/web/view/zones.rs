@@ -7,7 +7,6 @@ use super::{Ctx, icons, num, plot, present, timefmt};
 use crate::engine::events::Severity;
 use crate::engine::smooth::Smoothed;
 use crate::engine::window::Figures;
-use crate::model::DeviceState;
 use crate::snapshot::Snapshot;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -160,10 +159,10 @@ struct Tile<'a> {
     warn: bool,
 }
 
-/// Sync error and sync window are already averages over hundreds of
-/// measurements, so they show the latest window, as the plot and the health
-/// verdict do. The rest show the smoothed figures. The output format comes
-/// from the session, e.g. "S32_LE 48 kHz", shown as value and unit.
+/// Sync error is already an average over hundreds of measurements, so it shows
+/// the latest window, as the plot and the health verdict do. The rest show the
+/// smoothed figures. The output format is e.g. "S32_LE 48 kHz", shown as value
+/// and unit.
 fn tiles<'a>(
     ctx: &Ctx,
     f: &Figures,
@@ -179,103 +178,37 @@ fn tiles<'a>(
             warn,
         })
     };
-    let range =
-        |lo: Option<f64>, hi: Option<f64>| lo.zip(hi).map(|(lo, hi)| num::range(lo, hi, 1.0, 0));
-    let jitter = sm
-        .net_correction_ppm
-        .zip(sm.all_correction_ppm)
-        .map(|(net, all)| (all - net.abs()).max(0.0));
+    let input_kbit_s = sm
+        .min_input_kbit_s
+        .zip(sm.max_input_kbit_s)
+        .map(|(lo, hi)| num::range(lo, hi, 1.0, 0));
     [
         // Input
-        tile(
-            "Input bitrate",
-            range(sm.min_input_kbit_s, sm.max_input_kbit_s),
-            "kbit/s",
-            false,
-        ),
-        tile(
-            "Buffer",
-            range(sm.min_buffer_packets, sm.max_buffer_packets),
-            "packets",
-            false,
-        ),
-        // The same buffer, from a player that reports only its low, as time.
+        tile("Input bitrate", input_kbit_s, "kbit/s", false),
         tile(
             "Min buffer",
             sm.min_buffer_ms.map(|v| num::fixed(v, 0)),
             "ms",
             false,
         ),
-        sm.min_ap2_buffer_bytes
-            .zip(sm.max_ap2_buffer_bytes)
-            .map(|(lo, hi)| {
-                let (value, unit) = num::bytes(lo, hi);
-                Tile {
-                    label: "AP2 buffer",
-                    value,
-                    unit,
-                    warn: false,
-                }
-            }),
         // Processing
         tile(
             "Sync error",
-            f.avg_sync_error_ms.map(|v| num::fixed(v, 1)),
+            f.sync_error_ms.map(|v| num::fixed(v, 1)),
             "ms",
-            f.avg_sync_error_ms
+            f.sync_error_ms
                 .is_some_and(|v| v.abs() > t.sync_error_ms_warn),
         ),
         tile(
-            "Sync window",
-            f.sync_window_ms.map(|v| num::fixed(v, 1)),
-            "ms",
-            false,
-        ),
-        tile(
-            "Drift",
-            sm.net_correction_ppm.map(|v| num::fixed(v, 0)),
-            "ppm",
-            false,
-        ),
-        tile(
-            "Jitter corrections",
-            jitter.map(|v| num::fixed(v, 0)),
-            "ppm",
-            false,
-        ),
-        // Drift and jitter together, from a player that doesn't tell them
-        // apart.
-        tile(
             "Corrections",
-            sm.all_correction_ppm
-                .filter(|_| sm.net_correction_ppm.is_none())
-                .map(|v| num::fixed(v, 0)),
+            sm.corrections_ppm.map(|v| num::fixed(v, 0)),
             "ppm",
-            false,
-        ),
-        tile(
-            "Silence",
-            sm.silence_fraction.map(|v| num::fixed(v * 100.0, 1)),
-            "%",
             false,
         ),
         // Output
         tile(
-            "DAC rate",
-            sm.output_fps_corrected.map(|v| num::fixed(v, 1)),
-            "fps",
-            false,
-        ),
-        tile(
-            if sm.max_dac_queue_ms.is_none() {
-                "Min DAC queue"
-            } else {
-                "DAC queue"
-            },
-            range(
-                sm.min_dac_queue_ms,
-                sm.max_dac_queue_ms.or(sm.min_dac_queue_ms),
-            ),
+            "Min DAC queue",
+            sm.min_dac_queue_ms.map(|v| num::fixed(v, 0)),
             "ms",
             sm.min_dac_queue_ms
                 .is_some_and(|v| v < t.min_dac_queue_ms_warn),
@@ -295,74 +228,26 @@ fn tiles<'a>(
     .collect()
 }
 
-enum Tone {
-    Good,
-    Warn,
-    Plain,
-}
-
-fn chips(ctx: &Ctx, s: &Snapshot) -> Vec<(String, Tone)> {
-    let mut chips = vec![];
-    if let Some(c) = &s.clock_status {
-        chips.push(if c == "ok" {
-            ("Clock ok".to_string(), Tone::Good)
-        } else {
-            (format!("Clock {}", c.replace('_', " ")), Tone::Warn)
-        });
-    }
-    if let Some(d) = s.device_state {
-        let backend = s
-            .instance
-            .as_ref()
-            .map_or("Output".to_string(), |i| i.backend.to_uppercase());
-        let state = match d {
-            DeviceState::Playing => "playing",
-            DeviceState::Connected => "connected",
-            DeviceState::Disconnected => "disconnected",
-            DeviceState::Busy => "busy",
-        };
-        let tone = match d {
-            DeviceState::Playing => Tone::Good,
-            DeviceState::Busy => Tone::Warn,
-            _ => Tone::Plain,
-        };
-        chips.push((format!("{backend} {state}"), tone));
-    }
-    if let Some(f) = &s.figures {
-        let faults = [
-            ("Missing packets", f.faults.missing_packets),
-            ("Resyncs", f.faults.resyncs),
-            ("Late drops", f.faults.late_frame_drops),
-            ("Underruns", f.faults.output_breaks),
-        ];
-        for (label, n) in faults {
-            if let Some(n) = n {
-                chips.push((
-                    format!("{label} {n}"),
-                    if n > 0 { Tone::Warn } else { Tone::Plain },
-                ));
-            }
-        }
-        let total = s.history_faults;
-        let s_ = if total == 1 { "" } else { "s" };
-        chips.push((
-            format!(
-                "{total} dropout{s_} in {}",
-                span_text(s.history_window_secs)
-            ),
-            if total > 0 { Tone::Warn } else { Tone::Plain },
-        ));
-    }
-    if let Some(i) = &s.instance {
-        chips.push((
-            format!(
-                "Up since {}",
-                timefmt::moment(i.start_time as f64, s.at, &ctx.tz)
-            ),
-            Tone::Plain,
-        ));
-        chips.push((format!("Version {}", i.version), Tone::Plain));
-    }
+/// Text, and whether it is a warning.
+fn chips(s: &Snapshot) -> Vec<(String, bool)> {
+    let Some(f) = &s.figures else { return vec![] };
+    let mut chips: Vec<(String, bool)> = [
+        ("Missing packets", f.faults.missing_packets),
+        ("Resyncs", f.faults.resyncs),
+        ("Underruns", f.faults.underruns),
+    ]
+    .into_iter()
+    .filter_map(|(label, n)| n.map(|n| (format!("{label} {n}"), n > 0)))
+    .collect();
+    let total = s.history_faults;
+    let s_ = if total == 1 { "" } else { "s" };
+    chips.push((
+        format!(
+            "{total} dropout{s_} in {}",
+            span_text(s.history_window_secs)
+        ),
+        total > 0,
+    ));
     chips
 }
 
@@ -384,11 +269,11 @@ fn stats(ctx: &Ctx, s: &Snapshot) -> Html {
                     }
                 }
             }
-            @let chips = chips(ctx, s);
+            @let chips = chips(s);
             @if !chips.is_empty() {
                 div.chips {
-                    @for (text, tone) in chips {
-                        span.chip.good[matches!(tone, Tone::Good)].warn[matches!(tone, Tone::Warn)] { (text) }
+                    @for (text, warn) in chips {
+                        span.chip.warn[warn] { (text) }
                     }
                 }
             }

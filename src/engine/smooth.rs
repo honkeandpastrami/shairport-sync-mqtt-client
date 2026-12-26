@@ -1,16 +1,14 @@
 //! Smoothed figures for the web page's tiles.
 //!
-//! A window spans `stats_interval` (2 s by default). At that length, whole
-//! frames and packets at its edges, and the moment a gauge happens to be read,
-//! make most figures jump. Rates are smoothed by averaging the counter
-//! differences behind them with an exponential moving average and dividing
-//! the averages. Each window then counts in proportion to its own
-//! denominator, and its weight follows its measured length, so any
-//! `stats_interval` and any gap in `seq` work. Extremes (buffer levels, input bitrate) are
-//! held instead. A new extreme shows at once, then fades back towards the
-//! current level, because averaging a minimum would hide the dip it is for.
+//! A window spans the player's statistics interval, usually a few seconds. At
+//! that length, whole frames and packets at its edges, and the moment a gauge
+//! happens to be read, make most figures jump. Corrections are smoothed with
+//! an exponential moving average whose weight follows the measured length of
+//! the window. Extremes (buffer levels, input bitrate) are held instead. A new
+//! extreme shows at once, then fades back towards the current level, because
+//! averaging a minimum would hide the dip it is for.
 //!
-//! Sync error, sync window, faults and health stay on the raw window.
+//! Sync error, faults and health stay on the raw window.
 
 use serde::Serialize;
 
@@ -27,27 +25,22 @@ fn weight(dt_secs: f64, elapsed_secs: f64) -> f64 {
     ema.max(dt_secs / elapsed_secs).min(1.0)
 }
 
-/// Exponential moving averages of a numerator and a denominator.
+/// Exponential moving average.
 #[derive(Debug, Default, Clone, Copy)]
-struct Ratio {
-    num: f64,
-    den: f64,
+struct Average {
+    value: f64,
     elapsed_secs: f64,
 }
 
-impl Ratio {
-    fn push(&mut self, dt_secs: f64, num: Option<f64>, den: Option<f64>) {
-        let (Some(num), Some(den)) = (num, den) else {
-            return;
-        };
+impl Average {
+    fn push(&mut self, dt_secs: f64, x: Option<f64>) {
+        let Some(x) = x else { return };
         self.elapsed_secs += dt_secs;
-        let w = weight(dt_secs, self.elapsed_secs);
-        self.num += w * (num - self.num);
-        self.den += w * (den - self.den);
+        self.value += weight(dt_secs, self.elapsed_secs) * (x - self.value);
     }
 
     fn value(&self) -> Option<f64> {
-        (self.elapsed_secs > 0.0 && self.den != 0.0).then(|| self.num / self.den)
+        (self.elapsed_secs > 0.0).then_some(self.value)
     }
 }
 
@@ -81,38 +74,22 @@ impl Hold {
 /// What the tiles show. A figure is `None` when it has had no valid window.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Smoothed {
-    pub net_correction_ppm: Option<f64>,
-    pub all_correction_ppm: Option<f64>,
-    pub output_fps_corrected: Option<f64>,
+    pub corrections_ppm: Option<f64>,
     pub min_input_kbit_s: Option<f64>,
     pub max_input_kbit_s: Option<f64>,
-    pub silence_fraction: Option<f64>,
     pub min_dac_queue_ms: Option<f64>,
-    pub max_dac_queue_ms: Option<f64>,
-    pub min_buffer_packets: Option<f64>,
-    pub max_buffer_packets: Option<f64>,
     pub min_buffer_ms: Option<f64>,
-    pub min_ap2_buffer_bytes: Option<f64>,
-    pub max_ap2_buffer_bytes: Option<f64>,
 }
 
 /// Smooths the windows of one session. Starts over when the session changes.
 #[derive(Debug, Default)]
 pub struct Smoother {
     session: Option<String>,
-    net_correction: Ratio,
-    all_correction: Ratio,
-    output_fps_corrected: Ratio,
+    corrections: Average,
     min_input_rate: Hold,
     max_input_rate: Hold,
-    silence: Ratio,
     min_dac_queue_ms: Hold,
-    max_dac_queue_ms: Hold,
-    min_buffer: Hold,
-    max_buffer: Hold,
     min_buffer_ms: Hold,
-    min_ap2_buffer: Hold,
-    max_ap2_buffer: Hold,
 }
 
 impl Smoother {
@@ -125,50 +102,18 @@ impl Smoother {
         }
         let dt = f.window_secs;
         if dt > 0.0 {
-            let i = &f.increments;
-            let net = i.frames_inserted.zip(i.frames_deleted).map(|(a, b)| a - b);
-            self.net_correction.push(dt, net, i.frames_sent);
-            self.all_correction
-                .push(dt, i.frames_corrected, i.frames_sent);
-            self.output_fps_corrected
-                .push(dt, i.dac_frames, i.dac_corrected_us);
+            self.corrections.push(dt, f.corrections_ppm);
             self.min_input_rate.min(dt, f.input_kbit_s);
             self.max_input_rate.max(dt, f.input_kbit_s);
-            self.silence.push(dt, i.silence_frames, i.frames_sent);
             self.min_dac_queue_ms.min(dt, f.min_dac_queue_ms);
-            self.max_dac_queue_ms.max(dt, f.max_dac_queue_ms);
-            self.min_buffer
-                .min(dt, f.min_buffer_packets.map(|n| n as f64));
-            self.max_buffer
-                .max(dt, f.max_buffer_packets.map(|n| n as f64));
             self.min_buffer_ms.min(dt, f.min_buffer_ms);
-            let ap2 = f.ap2_buffer_bytes.map(|n| n as f64);
-            self.min_ap2_buffer.min(dt, ap2);
-            self.max_ap2_buffer.max(dt, ap2);
         }
-        self.smoothed()
-    }
-
-    pub fn reset(&mut self) {
-        *self = Self::default();
-    }
-
-    fn smoothed(&self) -> Smoothed {
-        let per_second = |r: &Ratio| r.value().map(|v| v * 1e6);
         Smoothed {
-            net_correction_ppm: per_second(&self.net_correction),
-            all_correction_ppm: per_second(&self.all_correction),
-            output_fps_corrected: per_second(&self.output_fps_corrected),
+            corrections_ppm: self.corrections.value(),
             min_input_kbit_s: self.min_input_rate.value,
             max_input_kbit_s: self.max_input_rate.value,
-            silence_fraction: self.silence.value(),
             min_dac_queue_ms: self.min_dac_queue_ms.value,
-            max_dac_queue_ms: self.max_dac_queue_ms.value,
-            min_buffer_packets: self.min_buffer.value,
-            max_buffer_packets: self.max_buffer.value,
             min_buffer_ms: self.min_buffer_ms.value,
-            min_ap2_buffer_bytes: self.min_ap2_buffer.value,
-            max_ap2_buffer_bytes: self.max_ap2_buffer.value,
         }
     }
 }

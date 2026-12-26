@@ -1,9 +1,8 @@
 //! Server-rendered SVG plot of the recent DAC queue and sync error (spec §9.4).
 //!
-//! One plot, two y axes sharing the time axis. The DAC queue (left) is the
-//! headroom before an underrun: a band from its low to its high in each
-//! window, with a line along the low. A player that reports no high has the
-//! line only. Sync error (right) is centred on 0.
+//! One plot, two y axes sharing the time axis. The lowest DAC queue in each
+//! window (left) is the headroom before an underrun. Sync error (right) is
+//! centred on 0.
 //! Windows with audible faults get a tick on the baseline. Colours are fixed:
 //! warnings belong to the tiles and the status box, not the plot.
 
@@ -66,7 +65,7 @@ pub fn plot(points: &[Point], window_secs: u64, now: f64) -> Html {
     let queue_top = nice(
         points
             .iter()
-            .filter_map(|p| p.max_dac_queue_ms.or(p.min_dac_queue_ms))
+            .filter_map(|p| p.min_dac_queue_ms)
             .fold(MIN_QUEUE_BOUND_MS, f64::max),
     );
     let idle_end = (now / IDLE_STEP_SECS).floor() * IDLE_STEP_SECS;
@@ -98,21 +97,6 @@ pub fn plot(points: &[Point], window_secs: u64, now: f64) -> Html {
             )
         })
         .collect();
-    let low_only = !queue_lows.is_empty() && points.iter().all(|p| p.max_dac_queue_ms.is_none());
-    let queue_title = if low_only {
-        "Min DAC queue"
-    } else {
-        "DAC queue"
-    };
-    let queue_bands: Vec<String> = runs(points, |p| p.min_dac_queue_ms.zip(p.max_dac_queue_ms))
-        .iter()
-        .filter(|r| r.len() > 1)
-        .map(|r| {
-            let highs = r.iter().map(|&(ts, (_, hi))| pt(x(ts), y_queue(hi)));
-            let lows = r.iter().rev().map(|&(ts, (lo, _))| pt(x(ts), y_queue(lo)));
-            highs.chain(lows).collect::<Vec<_>>().join(" ")
-        })
-        .collect();
     let faults: Vec<f64> = points
         .iter()
         .filter(|p| p.faults > 0)
@@ -128,7 +112,7 @@ pub fn plot(points: &[Point], window_secs: u64, now: f64) -> Html {
     let pct = |y: f64| format!("top: {:.2}%", y / H * 100.0);
     html! {
         div.plot-body {
-            span.label.queue aria-hidden="true" { (queue_title) }
+            span.label.queue aria-hidden="true" { "Min DAC queue" }
             span.label.sync aria-hidden="true" { "Sync error" }
             div.plot-axis.queue aria-hidden="true" {
                 span style=(pct(top)) { (queue_label(queue_top)) }
@@ -140,9 +124,6 @@ pub fn plot(points: &[Point], window_secs: u64, now: f64) -> Html {
                 line.grid x1="0" y1=(top) x2=(W) y2=(top) vector-effect="non-scaling-stroke" {}
                 line.grid x1="0" y1=(bottom) x2=(W) y2=(bottom) vector-effect="non-scaling-stroke" {}
                 line.zero x1="0" y1=(H / 2.0) x2=(W) y2=(H / 2.0) vector-effect="non-scaling-stroke" {}
-                @for b in &queue_bands {
-                    polygon.queue-band points=(b) {}
-                }
                 @for l in &queue_lows {
                     polyline.queue-line points=(l) vector-effect="non-scaling-stroke" {}
                 }
@@ -173,7 +154,7 @@ fn summary(points: &[Point], sync: &[f64], window_secs: u64) -> String {
         format!("{window_secs} seconds")
     };
     let Some(&latest) = sync.last() else {
-        return format!("DAC queue and sync error over the last {span}: no data yet");
+        return format!("Lowest DAC queue and sync error over the last {span}: no data yet");
     };
     let (lo, hi) = sync
         .iter()

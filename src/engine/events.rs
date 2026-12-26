@@ -20,26 +20,20 @@ pub enum Kind {
     Recovered,
     Dropouts,
     ConnectionLost,
-    Stopped,
     BackOnline,
-    Restarted,
-    Crashed,
-    ClockProblem,
-    DeviceBusy,
     MonitorDisconnected,
+    /// Logged by an earlier version. Its title and severity still show.
+    #[serde(other)]
+    Other,
 }
 
 impl Kind {
     pub fn severity(self) -> Severity {
         match self {
             Self::StartedPlaying | Self::Recovered | Self::BackOnline => Severity::Ok,
-            Self::StoppedPlaying | Self::Stopped | Self::Restarted => Severity::Info,
-            Self::Stalled
-            | Self::Dropouts
-            | Self::ClockProblem
-            | Self::DeviceBusy
-            | Self::MonitorDisconnected => Severity::Warn,
-            Self::ConnectionLost | Self::Crashed => Severity::Error,
+            Self::StoppedPlaying | Self::Other => Severity::Info,
+            Self::Stalled | Self::Dropouts | Self::MonitorDisconnected => Severity::Warn,
+            Self::ConnectionLost => Severity::Error,
         }
     }
 }

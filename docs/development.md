@@ -16,8 +16,8 @@ src/
 assets/                CSS, icons (embedded in the binary)
 dev/                   sample-player.sh: fakes a Shairport Sync receiver
 packaging/             config, systemd unit, version and packaging scripts, their tests
-docs/MQTT-RECEIVER.md  the contract with Shairport Sync, counters build
-docs/MQTT-SUMMARY.md   the same for the summary build, and how the two are told apart
+docs/player-topics.md  the contract with Shairport Sync: what is read from either build
+docs/MQTT-RECEIVER.md  specification of the counters build's topics
 ```
 
 One process, one engine task: MQTT messages and a 1 s tick go into a channel, the engine is the only owner of state, and everything else reads its snapshot. The engine takes the time as an argument and never reads a clock, which is what makes it testable.
@@ -31,10 +31,9 @@ With Mosquitto on localhost:
 ```sh
 printf '[events]\npath = "events.jsonl"\n' > dev.toml
 cargo run -- serve --config dev.toml       # http://127.0.0.1:8497/airplay/
-dev/sample-player.sh                       # playing; Ctrl-C to stop it (stopped)
+dev/sample-player.sh                       # playing; Ctrl-C to stop it (down)
 dev/sample-player.sh stall                 # playing, then stalled after 10 s
-dev/sample-player.sh summary               # playing, as the summary build
-mosquitto_pub -r -t shairport/status -m lost   # down
+dev/sample-player.sh summary               # the same page, from the summary build
 ```
 
 ## Commands

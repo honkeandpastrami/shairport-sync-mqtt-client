@@ -4,11 +4,11 @@
 #
 #   dev/sample-player.sh [stall | summary]
 #
-# Publishes the retained topics of docs/MQTT-RECEIVER.md, then a stats message
-# every 2 s. With `stall`, it stops sending stats after 10 s, so the service
-# reports STALLED. With `summary`, it is the build in docs/MQTT-SUMMARY.md
-# instead, whose `offline` shows as DOWN. Ctrl-C publishes `offline` (STOPPED). Needs mosquitto_pub;
-# MQTT_HOST (localhost) and MQTT_TOPIC (shairport) pick the broker and topic.
+# Publishes the topics of docs/player-topics.md, with statistics every 2 s, as
+# the counters build or, with `summary`, as the summary build. With `stall`,
+# statistics stop after 10 s, so the service reports STALLED. Ctrl-C publishes
+# `offline` (DOWN). Needs mosquitto_pub. MQTT_HOST (localhost) and MQTT_TOPIC
+# (shairport) pick the broker and topic.
 
 set -euo pipefail
 
@@ -43,10 +43,10 @@ if [ "${1:-}" = summary ]; then
 fi
 
 retain status online
-retain instance "{\"v\":1,\"instance\":\"$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')\",\"pid\":1234,\"start_time\":$(date +%s),\"version\":\"5.8.3\",\"backend\":\"alsa\",\"stats_interval\":2}"
+retain instance "{\"v\":1}"
 retain session_source "$session/Classic/ALAC/44100/S16_LE/2"
 retain session_output "$session/44100/S32_LE/2"
-retain device_state playing
+retain stream_type Classic
 retain active 1
 retain playing 1
 retain title "Sample Track"

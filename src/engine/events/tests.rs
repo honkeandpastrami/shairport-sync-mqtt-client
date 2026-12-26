@@ -4,22 +4,25 @@ fn faults(missing: u64, breaks: u64) -> Faults {
     Faults {
         missing_packets: Some(missing),
         resyncs: Some(0),
-        late_frame_drops: Some(0),
-        output_breaks: Some(breaks),
+        underruns: Some(breaks),
     }
 }
 
 #[test]
 fn push_keeps_the_last_shown_newest_first() {
     let mut log = EventLog::new(2, vec![]);
-    for (i, kind) in [Kind::StartedPlaying, Kind::StoppedPlaying, Kind::Crashed]
-        .into_iter()
-        .enumerate()
+    for (i, kind) in [
+        Kind::StartedPlaying,
+        Kind::StoppedPlaying,
+        Kind::ConnectionLost,
+    ]
+    .into_iter()
+    .enumerate()
     {
         log.push(kind, i as i64, "t", "d");
     }
     let kinds: Vec<_> = log.recent().map(|e| e.kind).collect();
-    assert_eq!(kinds, vec![Kind::Crashed, Kind::StoppedPlaying]);
+    assert_eq!(kinds, vec![Kind::ConnectionLost, Kind::StoppedPlaying]);
     assert_eq!(log.recent().next().unwrap().severity, Severity::Error);
 }
 
@@ -28,13 +31,13 @@ fn ids_continue_after_loaded_events() {
     let loaded = vec![Event {
         id: 41,
         ts: 0,
-        kind: Kind::Stopped,
+        kind: Kind::StoppedPlaying,
         severity: Severity::Info,
         title: "t".into(),
         detail: String::new(),
     }];
     let mut log = EventLog::new(8, loaded);
-    assert_eq!(log.push(Kind::Restarted, 1, "t", "").id, 42);
+    assert_eq!(log.push(Kind::Recovered, 1, "t", "").id, 42);
     assert_eq!(log.recent().count(), 2);
 }
 
@@ -89,4 +92,14 @@ fn coalesced_event_is_updated_even_after_other_events() {
     assert_eq!(again.id, first.id);
     let titles: Vec<_> = log.recent().map(|e| e.title.clone()).collect();
     assert_eq!(titles, vec!["Stalled", "2 dropouts"]);
+}
+
+/// The log on disk outlives upgrades.
+#[test]
+fn events_of_kinds_no_longer_used_still_load() {
+    let line =
+        r#"{"id":7,"ts":1,"kind":"crashed","severity":"error","title":"Crashed","detail":"d"}"#;
+    let e: Event = serde_json::from_str(line).unwrap();
+    assert_eq!((e.kind, e.severity), (Kind::Other, Severity::Error));
+    assert_eq!(e.title, "Crashed");
 }

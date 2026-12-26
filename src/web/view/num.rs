@@ -36,15 +36,5 @@ pub fn range(lo: f64, hi: f64, scale: f64, decimals: usize) -> String {
     }
 }
 
-/// A byte range in the unit of its upper end: KB below 1 MB, else MB
-/// (decimal units).
-pub fn bytes(lo: f64, hi: f64) -> (String, &'static str) {
-    if hi < 1e6 {
-        (range(lo, hi, 1e3, 0), "KB")
-    } else {
-        (range(lo, hi, 1e6, 1), "MB")
-    }
-}
-
 #[cfg(test)]
 mod tests;

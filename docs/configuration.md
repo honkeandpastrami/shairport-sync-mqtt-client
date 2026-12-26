@@ -29,7 +29,7 @@ The Shairport Sync player this service follows.
 | `name` | `"Shairport Sync"` | Name shown on the page and in the CLI. |
 | `topic` | `"shairport"` | Must equal Shairport Sync's `mqtt.topic`. The service reads `<topic>/#` and sends transport commands to `<topic>/remote`. |
 
-Stall detection ("playing, but no statistics for 3 intervals") uses the `stats_interval` that Shairport Sync publishes in its `instance` topic, or measures the interval when the build has no `instance` ([MQTT-SUMMARY.md](MQTT-SUMMARY.md)), so there is nothing to set here. With statistics off there is no stall detection.
+Stall detection ("playing, but no statistics for 3 intervals") measures the interval ([player-topics.md](player-topics.md#rules)), so there is nothing to set here. With statistics off there is no stall detection.
 
 ## `[republish]`
 
@@ -76,7 +76,7 @@ Thresholds for the "degraded" verdict while playing. Calibrate them from your re
 | `mqtt.host`, `port`, `username`, `password_file`, `client_id` | `broker.*`, same names |
 | `mqtt.topic` | `player.topic` |
 | `mqtt.monitor_topic` | `republish.topic` |
-| `player.stats_interval` | removed; read from Shairport Sync |
+| `player.stats_interval` | removed; measured |
 | `web.listen` default `127.0.0.1:8088` | `127.0.0.1:8497` |
 
 If you never edited the config, the upgrade replaces it. If you did, dpkg asks whether to keep yours; keep it and edit it as above, or take the new one and re-apply your changes. A file that sets `web.listen` keeps its port; otherwise point your reverse proxy at 8497. The CLI's default `--url` moved to 8497 too.

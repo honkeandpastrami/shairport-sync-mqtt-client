@@ -1,6 +1,6 @@
 //! Republishes the monitor's verdict as retained MQTT messages:
 //!
-//! - `<republish.topic>/state`: `unknown` | `down` | `stopped` | `stalled` | `playing` | `idle`
+//! - `<republish.topic>/state`: `unknown` | `down` | `stalled` | `playing` | `idle`
 //! - `<republish.topic>/health`: `clean` | `degraded` | `faulty` | `none`
 //! - `<republish.topic>/playing`: `1` | `0`, mirrored from state
 //!

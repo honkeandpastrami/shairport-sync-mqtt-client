@@ -3,20 +3,17 @@
 use bytes::Bytes;
 
 use crate::model::{
-    self, ClockStatus, DeviceState, InputCount, Instance, PayloadError, PlayerStatistics,
-    ReceiverStatistics, SessionOutput, SessionSource, Stats, Status, StreamType, Volume,
+    self, InputCount, PayloadError, PlayerStatistics, ReceiverStatistics, SessionOutput,
+    SessionSource, Stats, Status, StreamType, Volume,
 };
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Msg {
     Status(Status),
-    Instance(Instance),
     Active(bool),
     Playing(bool),
     SessionSource(SessionSource),
     SessionOutput(SessionOutput),
-    ClockStatus(Option<ClockStatus>),
-    DeviceState(Option<DeviceState>),
     Stats(Box<Stats>),
     PlayerStatistics(PlayerStatistics),
     ReceiverStatistics(ReceiverStatistics),
@@ -54,13 +51,10 @@ pub fn parse(base: &str, topic: &str, payload: &Bytes) -> Result<Option<Msg>, Pa
     let p = &payload[..];
     let msg = match sub {
         "status" => Status::parse(p).map(Msg::Status),
-        "instance" => Instance::parse(p).map(Msg::Instance),
         "active" => model::flag(p).map(Msg::Active),
         "playing" => model::flag(p).map(Msg::Playing),
         "session_source" => SessionSource::parse(p).map(Msg::SessionSource),
         "session_output" => SessionOutput::parse(p).map(Msg::SessionOutput),
-        "clock_status" => model::optional_text(p).map(|t| Msg::ClockStatus(t.map(ClockStatus))),
-        "device_state" => DeviceState::parse(p).map(Msg::DeviceState),
         "stats" => Stats::parse(p).map(|s| Msg::Stats(Box::new(s))),
         "player_statistics" => PlayerStatistics::parse(p).map(Msg::PlayerStatistics),
         "receiver_statistics" => ReceiverStatistics::parse(p).map(Msg::ReceiverStatistics),

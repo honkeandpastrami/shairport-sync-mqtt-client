@@ -17,10 +17,6 @@ fn known_topics() {
     );
     assert_eq!(p("shairport/playing", "1"), Ok(Some(Msg::Playing(true))));
     assert_eq!(
-        p("shairport/clock_status", ""),
-        Ok(Some(Msg::ClockStatus(None)))
-    );
-    assert_eq!(
         p("shairport/title", "Song"),
         Ok(Some(Msg::Title(Some("Song".into()))))
     );
@@ -28,16 +24,13 @@ fn known_topics() {
         p("shairport/stats", fixtures::STATS),
         Ok(Some(Msg::Stats(_)))
     ));
-    assert!(matches!(
-        p("shairport/instance", fixtures::INSTANCE),
-        Ok(Some(Msg::Instance(_)))
-    ));
 }
 
 #[test]
 fn ignored_topics() {
     assert_eq!(p("shairport/remote", "play"), Ok(None));
     assert_eq!(p("shairport/ssnc/stat", "x"), Ok(None));
+    assert_eq!(p("shairport/instance", "{}"), Ok(None));
     assert_eq!(p("shairport/play_end", "--"), Ok(None));
     assert_eq!(p("shairportx/status", "online"), Ok(None));
     assert_eq!(p("other/status", "online"), Ok(None));

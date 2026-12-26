@@ -69,7 +69,6 @@ fn every_state_maps_to_the_contract() {
     for (state, text, playing) in [
         (PlayerState::Unknown, "unknown", "0"),
         (PlayerState::Down, "down", "0"),
-        (PlayerState::Stopped, "stopped", "0"),
         (PlayerState::Stalled, "stalled", "0"),
         (PlayerState::Playing, "playing", "1"),
         (PlayerState::Idle, "idle", "0"),

@@ -120,10 +120,7 @@ async fn command(State(st): State<AppState>, Path(action): Path<String>) -> Stat
         return StatusCode::NOT_FOUND;
     };
     let state = st.snapshots.borrow().state;
-    if matches!(
-        state,
-        PlayerState::Down | PlayerState::Stopped | PlayerState::Unknown
-    ) {
+    if matches!(state, PlayerState::Down | PlayerState::Unknown) {
         return StatusCode::CONFLICT;
     }
     match st.commands.send(cmd).await {

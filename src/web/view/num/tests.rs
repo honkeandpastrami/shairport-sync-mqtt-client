@@ -15,12 +15,3 @@ fn ranges() {
     assert_eq!(range(190.0, 230.4, 1.0, 0), "190\u{2013}230");
     assert_eq!(range(219.6, 220.4, 1.0, 0), "220");
 }
-
-#[test]
-fn byte_units() {
-    assert_eq!(
-        bytes(400_000.0, 1_600_000.0),
-        ("0.4\u{2013}1.6".into(), "MB")
-    );
-    assert_eq!(bytes(300_000.0, 600_000.0), ("300\u{2013}600".into(), "KB"));
-}

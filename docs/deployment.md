@@ -4,12 +4,7 @@ A typical setup: Shairport Sync on the AirPlay receiver, and Mosquitto, nginx an
 
 ## Shairport Sync
 
-Upstream releases don't publish the status and statistics topics yet. Either of two builds does, and the service detects which one runs:
-
-| Build | Statistics | Topics |
-| --- | --- | --- |
-| [Counters](https://github.com/hgonzale/shairport-sync/pull/1) | everything on the page | [MQTT-RECEIVER.md](MQTT-RECEIVER.md) |
-| [Summary](https://github.com/hgonzale/shairport-sync/pull/3) | the main ones ([usage.md](usage.md#figures)) | [MQTT-SUMMARY.md](MQTT-SUMMARY.md) |
+Upstream releases don't publish the status and statistics topics yet. Either of two builds does: [counters](https://github.com/hgonzale/shairport-sync/pull/1) or [summary](https://github.com/hgonzale/shairport-sync/pull/3). The page is the same with both ([player-topics.md](player-topics.md)).
 
 One `/etc/shairport-sync.conf` works for both:
 
@@ -37,7 +32,7 @@ mqtt =
 };
 ```
 
-To compare the builds, keep both intervals the same, and swap the player at any time. The page follows within 3 s of the new one connecting, and starts a new plot.
+To compare the builds, keep both intervals the same and swap the player at any time. The page keeps its plot and events, so the last 10 minutes can show both.
 
 ## Mosquitto
 

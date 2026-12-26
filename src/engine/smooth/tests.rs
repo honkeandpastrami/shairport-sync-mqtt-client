@@ -29,9 +29,8 @@ fn close(v: Option<f64>, expected: f64, tolerance: f64) {
 
 #[test]
 fn first_window_is_the_raw_figure() {
-    let s = &run("Classic", 1, |_, _| {})[0];
-    close(s.net_correction_ppm, 20.0 / 96_000.0 * 1e6, 1e-9);
-    close(s.output_fps_corrected, 96_000.0 / 2.0001, 1e-6);
+    let s = &run("ALAC", 1, |_, _| {})[0];
+    close(s.corrections_ppm, 40.0 / 96_000.0 * 1e6, 1e-9);
     close(s.min_input_kbit_s, 256.0, 1e-9);
     close(s.max_input_kbit_s, 256.0, 1e-9);
     close(s.min_dac_queue_ms, 100.0, 1e-9);
@@ -42,7 +41,7 @@ fn quantized_corrections_average_out() {
     // A drift of 2 frames per window, corrected in whole bursts of 4
     // every other window. Raw windows swing between 0 and 42 ppm.
     let a = base();
-    let all = run("Classic", 60, |k, b| {
+    let all = run("ALAC", 60, |k, b| {
         let p = &mut b.processing;
         p.frames_inserted = a
             .processing
@@ -50,13 +49,12 @@ fn quantized_corrections_average_out() {
             .map(|x| x + 4 * (k as u64).div_ceil(2));
         p.frames_deleted = a.processing.frames_deleted;
     });
-    close(all[59].net_correction_ppm, 2.0 / 96_000.0 * 1e6, 1.0);
-    close(all[59].all_correction_ppm, 2.0 / 96_000.0 * 1e6, 1.0);
+    close(all[59].corrections_ppm, 2.0 / 96_000.0 * 1e6, 1.0);
 }
 
 #[test]
 fn a_dip_shows_at_once_then_fades() {
-    let all = run("Classic", 40, |k, b| {
+    let all = run("ALAC", 40, |k, b| {
         if k == 5 {
             b.output.dac_queue_frames = Some(480); // 10 ms
         }
@@ -71,32 +69,19 @@ fn a_dip_shows_at_once_then_fades() {
 
 #[test]
 fn a_rise_shows_at_once_for_maxima() {
-    let all = run("Classic", 3, |k, b| {
+    let all = run("ALAC", 3, |k, b| {
         if k == 2 {
-            b.input.buffer_packets = Some(400);
+            b.input.rx_bytes = b.input.rx_bytes.map(|x| x + 64_000);
         }
     });
-    close(all[1].max_buffer_packets, 400.0, 1e-9);
-    close(all[1].min_buffer_packets, 200.0, 1e-9);
-}
-
-#[test]
-fn invalid_output_windows_are_skipped() {
-    let all = run("Classic", 3, |k, b| {
-        if k == 2 {
-            // A break: this window's output rate would be meaningless.
-            b.output.output_breaks = b.output.output_breaks.map(|x| x + 1);
-            b.output.dac_frames = b.output.dac_frames.map(|x| x + 1_000_000);
-        }
-    });
-    close(all[1].output_fps_corrected, 96_000.0 / 2.0001, 1e-6);
-    close(all[2].output_fps_corrected, 96_000.0 / 2.0001, 1e-6);
+    close(all[1].max_input_kbit_s, 512.0, 1e-9);
+    close(all[1].min_input_kbit_s, 256.0, 40.0);
 }
 
 #[test]
 fn session_change_starts_over() {
     let a = base();
-    let f = formats("Classic", &a.session);
+    let f = formats("ALAC", &a.session);
     let mut windows = WindowTracker::default();
     let mut smoother = Smoother::default();
     windows.push(a.clone(), &f);
@@ -106,7 +91,7 @@ fn session_change_starts_over() {
 
     let mut c = next(&b);
     c.session = "0123456789abcdef".into();
-    let f2 = formats("Classic", &c.session);
+    let f2 = formats("ALAC", &c.session);
     windows.push(c.clone(), &f2);
     let s = smoother.push(&windows.push(next(&c), &f2).unwrap());
     close(s.min_dac_queue_ms, 100.0, 1e-9);

@@ -75,7 +75,6 @@ pub fn present(s: &Snapshot) -> Presentation {
         },
         PlayerState::Stalled => ("Stalled", Accent::Amber),
         PlayerState::Idle => ("Idle", Accent::Neutral),
-        PlayerState::Stopped => ("Stopped", Accent::Neutral),
         PlayerState::Down => ("Down", Accent::Red),
         PlayerState::Unknown if s.broker_connected => ("Unknown", Accent::Neutral),
         PlayerState::Unknown => ("No broker", Accent::Neutral),
@@ -83,10 +82,7 @@ pub fn present(s: &Snapshot) -> Presentation {
     Presentation {
         pill: pill.to_string(),
         accent,
-        controls_disabled: matches!(
-            s.state,
-            PlayerState::Down | PlayerState::Stopped | PlayerState::Unknown
-        ),
+        controls_disabled: matches!(s.state, PlayerState::Down | PlayerState::Unknown),
         active: matches!(s.state, PlayerState::Playing | PlayerState::Stalled),
     }
 }
@@ -94,11 +90,8 @@ pub fn present(s: &Snapshot) -> Presentation {
 /// A health problem in at most two words.
 fn problem(h: &Health) -> &str {
     match h.cause {
-        Cause::ClockNotReady => "Clock error",
-        Cause::DeviceBusy => "Device busy",
         Cause::BufferLow => "Low buffer",
         Cause::SyncErrorHigh => "Sync error",
-        Cause::DeviceNotPlaying => "No output",
         // Already short: "2 dropouts", "Muted".
         Cause::Dropouts | Cause::Muted | Cause::ConnectionLost | Cause::Stalled | Cause::Clean => {
             &h.reason

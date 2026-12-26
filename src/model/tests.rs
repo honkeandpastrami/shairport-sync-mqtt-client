@@ -1,10 +1,8 @@
-/// Fixtures: the examples in MQTT-RECEIVER.md.
+/// Fixtures: the examples in MQTT-RECEIVER.md and player-topics.md.
 pub mod fixtures {
-    pub const INSTANCE: &str = r#"{"v":1,"instance":"9f1c2a7be04d5531","pid":1234,"start_time":1766059200,"version":"5.8.3-dev-...","backend":"alsa","stats_interval":2}"#;
     pub const SESSION_SOURCE_CLASSIC: &str = "9f1c2a7be04d5531/Classic/ALAC/44100/S16_LE/2";
     pub const SESSION_SOURCE_BUFFERED: &str = "3b8e01d4c2a97f60/Buffered/AAC/48000/F24/5.1";
     pub const SESSION_OUTPUT: &str = "9f1c2a7be04d5531/44100/S32_LE/2";
-    /// MQTT-SUMMARY.md.
     pub const PLAYER_STATISTICS: &str = "-0.41/22.7/195.7/1548.5/0/0";
     pub const STATS: &str = r#"{"v":1,"session":"9f1c2a7be04d5531","seq":1530,"t_us":81234567890,
  "input":{"rx_frames":3087000,"rx_bytes":12348000,"missing_packets":2,"late_packets":0,"too_late_packets":0,"resend_requests":3,"buffer_packets":220,"ap2_buffer_bytes":null},
@@ -16,28 +14,7 @@ use super::*;
 use fixtures::*;
 
 #[test]
-fn instance_example_parses() {
-    let i = Instance::parse(INSTANCE.as_bytes()).unwrap();
-    assert_eq!(i.instance, "9f1c2a7be04d5531");
-    assert_eq!(i.pid, 1234);
-    assert_eq!(i.start_time, 1766059200);
-    assert_eq!(i.backend, "alsa");
-    assert_eq!(i.stats_interval, Some(2.0));
-}
-
-#[test]
-fn instance_without_stats_interval() {
-    let p = INSTANCE.replace(r#","stats_interval":2"#, "");
-    assert_eq!(Instance::parse(p.as_bytes()).unwrap().stats_interval, None);
-}
-
-#[test]
 fn unknown_version_is_rejected() {
-    let p = INSTANCE.replace(r#""v":1"#, r#""v":2"#);
-    assert_eq!(
-        Instance::parse(p.as_bytes()),
-        Err(PayloadError::UnsupportedVersion(2))
-    );
     let p = STATS.replace(r#""v":1"#, r#""v":7"#);
     assert_eq!(
         Stats::parse(p.as_bytes()),
@@ -52,10 +29,6 @@ fn unknown_version_is_rejected() {
 
 #[test]
 fn malformed_json_is_an_error() {
-    assert!(matches!(
-        Instance::parse(b"{"),
-        Err(PayloadError::Malformed(_))
-    ));
     assert!(matches!(
         Stats::parse(br#"{"v":1}"#),
         Err(PayloadError::Malformed(_))
@@ -72,7 +45,6 @@ fn stats_example_parses() {
     assert_eq!(s.session, "9f1c2a7be04d5531");
     assert_eq!(s.seq, 1530);
     assert_eq!(s.input.missing_packets, Some(2));
-    assert_eq!(s.input.ap2_buffer_bytes, None);
     assert_eq!(s.processing.sync_error_sum, Some(-2311));
     assert_eq!(s.output.dac_queue_frames, Some(5560));
 }
@@ -89,12 +61,13 @@ fn stats_envelope_is_never_null() {
 #[test]
 fn session_descriptions_parse() {
     let s = SessionSource::parse(SESSION_SOURCE_CLASSIC.as_bytes()).unwrap();
-    assert_eq!(s.stream_type, StreamType::Classic);
     assert_eq!(s.rate, 44100);
     assert_eq!(s.describe(), "ALAC 44.1 kHz");
     let b = SessionSource::parse(SESSION_SOURCE_BUFFERED.as_bytes()).unwrap();
-    assert_eq!(b.stream_type, StreamType::Buffered);
-    assert_eq!(b.channels, "5.1");
+    assert_eq!(
+        (s.frames_per_packet(), b.frames_per_packet()),
+        (Some(352), Some(1024))
+    );
     assert_eq!(b.describe(), "AAC 48 kHz");
     let o = SessionOutput::parse(SESSION_OUTPUT.as_bytes()).unwrap();
     assert_eq!(o.rate, 44100);
@@ -106,7 +79,6 @@ fn malformed_session_descriptions_are_rejected() {
     for p in [
         "",
         "a/Classic/ALAC/44100/S16_LE",
-        "a/Other/ALAC/44100/S16_LE/2",
         "a/Classic/ALAC/x/S16_LE/2",
         "a/Classic/ALAC/0/S16_LE/2",
         "/Classic/ALAC/44100/S16_LE/2",
@@ -128,15 +100,13 @@ fn khz_formatting() {
 
 #[test]
 fn small_payloads() {
-    assert_eq!(Status::parse(b"lost"), Ok(Status::Lost));
+    assert_eq!(Status::parse(b"online"), Ok(Status::Online));
+    assert_eq!(Status::parse(b"offline"), Ok(Status::Offline));
+    assert_eq!(Status::parse(b"lost"), Ok(Status::Offline));
     assert!(Status::parse(b"gone").is_err());
     assert_eq!(flag(b"1"), Ok(true));
     assert!(flag(b"yes").is_err());
-    assert_eq!(DeviceState::parse(b"busy"), Ok(Some(DeviceState::Busy)));
-    assert_eq!(DeviceState::parse(b""), Ok(None));
     assert_eq!(optional_text(b""), Ok(None));
-    assert!(ClockStatus("ok".into()).is_ok());
-    assert_eq!(ClockStatus("not_ready".into()).describe(), "not ready");
 }
 
 #[test]
