@@ -117,6 +117,7 @@ fn dac_queue_band_and_fault_ticks() {
         "{svg}"
     );
     assert_eq!(svg.matches("queue-band").count(), 1, "{svg}");
+    assert!(svg.contains(">DAC queue</span>"), "{svg}");
     // One tick for the window with faults, on the baseline.
     assert_eq!(svg.matches(r#"class="fault""#).count(), 1, "{svg}");
     assert!(
@@ -157,4 +158,5 @@ fn queue_without_a_high_is_a_line_only() {
         "{svg}"
     );
     assert!(!svg.contains("queue-band"), "{svg}");
+    assert!(svg.contains(">Min DAC queue</span>"), "{svg}");
 }

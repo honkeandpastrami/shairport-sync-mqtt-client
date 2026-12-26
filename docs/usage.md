@@ -31,9 +31,9 @@ The [summary build](deployment.md#shairport-sync) of Shairport Sync reports fewe
 | Figure | Difference |
 |---|---|
 | Input bitrate, DAC format, source format | Need `publish_raw`. |
-| Buffer | Lowest, in ms instead of packets. |
+| Buffer | "Min buffer": the lowest only, in ms instead of packets. |
 | Corrections | Replaces Drift and Jitter corrections, which it doesn't tell apart. |
-| DAC queue | Lowest only. It is measured on every packet, so it catches dips the counters build misses. |
+| DAC queue | "Min DAC queue": the lowest only. It is measured on every packet, so it catches dips the counters build misses. |
 | AP2 buffer, Sync window, Silence, DAC rate | Not reported. |
 | Clock, output device, late drops, up since, version | Not reported. Late drops count as resyncs. |
 

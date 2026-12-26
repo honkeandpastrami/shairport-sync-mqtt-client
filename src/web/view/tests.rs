@@ -505,10 +505,10 @@ fn summary_player_statistics() {
     assert_eq!(
         labels,
         [
-            "Buffer",
+            "Min buffer",
             "Sync error",
             "Corrections",
-            "DAC queue",
+            "Min DAC queue",
             "DAC format"
         ]
     );

@@ -98,6 +98,12 @@ pub fn plot(points: &[Point], window_secs: u64, now: f64) -> Html {
             )
         })
         .collect();
+    let low_only = !queue_lows.is_empty() && points.iter().all(|p| p.max_dac_queue_ms.is_none());
+    let queue_title = if low_only {
+        "Min DAC queue"
+    } else {
+        "DAC queue"
+    };
     let queue_bands: Vec<String> = runs(points, |p| p.min_dac_queue_ms.zip(p.max_dac_queue_ms))
         .iter()
         .filter(|r| r.len() > 1)
@@ -122,7 +128,7 @@ pub fn plot(points: &[Point], window_secs: u64, now: f64) -> Html {
     let pct = |y: f64| format!("top: {:.2}%", y / H * 100.0);
     html! {
         div.plot-body {
-            span.label.queue aria-hidden="true" { "DAC queue" }
+            span.label.queue aria-hidden="true" { (queue_title) }
             span.label.sync aria-hidden="true" { "Sync error" }
             div.plot-axis.queue aria-hidden="true" {
                 span style=(pct(top)) { (queue_label(queue_top)) }

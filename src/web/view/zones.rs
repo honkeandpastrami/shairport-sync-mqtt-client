@@ -199,9 +199,9 @@ fn tiles<'a>(
             "packets",
             false,
         ),
-        // The same buffer, from a player that reports it as time.
+        // The same buffer, from a player that reports only its low, as time.
         tile(
-            "Buffer",
+            "Min buffer",
             sm.min_buffer_ms.map(|v| num::fixed(v, 0)),
             "ms",
             false,
@@ -267,7 +267,11 @@ fn tiles<'a>(
             false,
         ),
         tile(
-            "DAC queue",
+            if sm.max_dac_queue_ms.is_none() {
+                "Min DAC queue"
+            } else {
+                "DAC queue"
+            },
             range(
                 sm.min_dac_queue_ms,
                 sm.max_dac_queue_ms.or(sm.min_dac_queue_ms),
