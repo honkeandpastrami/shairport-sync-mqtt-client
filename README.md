@@ -2,7 +2,7 @@
 
 Follows a [Shairport Sync](https://github.com/mikebrady/shairport-sync) AirPlay receiver over MQTT. It serves a live web page with playback health and transport controls, republishes the player's state for home automation, and has a small CLI.
 
-It reads the status and statistics topics specified in [docs/MQTT-RECEIVER.md](docs/MQTT-RECEIVER.md).
+It reads the status and statistics topics specified in [docs/MQTT-RECEIVER.md](docs/MQTT-RECEIVER.md), or the smaller set in [docs/MQTT-SUMMARY.md](docs/MQTT-SUMMARY.md).
 
 ## Install
 

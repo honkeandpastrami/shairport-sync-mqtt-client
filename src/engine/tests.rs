@@ -679,3 +679,300 @@ fn pause_is_idle_and_resume_restarts_the_stall_clock() {
     h.ticks(1);
     assert_eq!(h.state(), PlayerState::Stalled);
 }
+
+// Two builds of the player (dialect.rs). A `Summary` player has no instance.
+
+/// Ticks past the wait for an `instance`.
+const GRACE: u32 = 3;
+
+impl Harness {
+    /// A `Summary` player connects, in the order it publishes.
+    fn summary_online(&mut self) {
+        self.live("active", "0");
+        self.live("playing", "0");
+        self.live("status", "online");
+    }
+
+    fn summary_play(&mut self) {
+        self.live("client_name", "Test iPhone");
+        self.live("play_start", "--");
+        self.live("playing", "1");
+        self.live("stream_type", "Classic");
+        self.live("ssnc/sdsc", "ALAC/44100/S16_LE/2");
+        self.live("ssnc/odsc", "44100/S32_LE/2");
+    }
+
+    /// The next statistics, 2 s after the previous ones.
+    fn summary_stats(&mut self, missing: u64, player: &str) {
+        self.advance(2.0);
+        self.live("receiver_statistics", &format!("{missing}/0/0"));
+        self.live("player_statistics", player);
+    }
+
+    /// Playing, with the baseline and the first figures.
+    fn summary_playing() -> Self {
+        let mut h = Self::new();
+        h.connect();
+        h.summary_online();
+        h.ticks(GRACE);
+        h.summary_play();
+        h.summary_stats(0, fixtures::PLAYER_STATISTICS);
+        h.summary_stats(0, fixtures::PLAYER_STATISTICS);
+        h.events.clear();
+        h
+    }
+}
+
+#[test]
+fn summary_player_plays_clean() {
+    let h = Harness::summary_playing();
+    let s = h.snapshot();
+    assert_eq!(s.state, PlayerState::Playing);
+    assert_eq!(s.health.unwrap().level, health::Level::Clean);
+    assert_eq!(s.now_playing.stream_type, Some(StreamType::Classic));
+    assert_eq!(
+        s.now_playing.source_format.as_deref(),
+        Some("ALAC 44.1 kHz")
+    );
+    assert_eq!(
+        s.now_playing.output_format.as_deref(),
+        Some("S32_LE 44.1 kHz")
+    );
+    assert_eq!(s.history.len(), 1);
+    assert_eq!(s.history[0].sync_error_ms, Some(-0.41));
+    assert_eq!(s.history[0].min_dac_queue_ms, Some(195.7));
+    let sm = s.smoothed.unwrap();
+    assert_eq!(sm.min_buffer_ms, Some(1548.5));
+    assert!((sm.all_correction_ppm.unwrap() - 22.7).abs() < 1e-9);
+}
+
+#[test]
+fn summary_player_is_judged_by_the_same_thresholds() {
+    let mut h = Harness::summary_playing();
+    let mut reason = |missing, player: &str| {
+        h.summary_stats(missing, player);
+        let v = h.snapshot().health.unwrap();
+        (v.level, v.reason)
+    };
+    use health::Level::*;
+    assert_eq!(
+        reason(0, "0.00/0.0/10.0/1500.0/0/0"),
+        (Degraded, "Output buffer running low".into())
+    );
+    assert_eq!(
+        reason(0, "6.00/0.0/195.0/1500.0/0/0"),
+        (Degraded, "Sync error high".into())
+    );
+    assert_eq!(
+        reason(1, "0.00/0.0/195.0/1500.0/1/0"),
+        (Degraded, "2 dropouts".into())
+    );
+    assert_eq!(
+        reason(1, "0.00/0.0/195.0/1500.0/1/0"),
+        (Clean, "Audio clean".into())
+    );
+    assert_eq!(h.kinds(), vec![Kind::Dropouts]);
+    assert_eq!(h.events[0].detail, "Missing packets, Underruns");
+}
+
+#[test]
+fn summary_player_stalls_after_three_measured_intervals() {
+    let mut h = Harness::summary_playing();
+    h.ticks(5);
+    assert_eq!(h.state(), PlayerState::Playing);
+    h.ticks(1);
+    assert_eq!(h.state(), PlayerState::Stalled);
+    h.summary_stats(0, fixtures::PLAYER_STATISTICS);
+    assert_eq!(h.state(), PlayerState::Playing);
+    assert_eq!(h.kinds(), vec![Kind::Stalled, Kind::Recovered]);
+}
+
+#[test]
+fn summary_player_with_statistics_off_never_stalls() {
+    let mut h = Harness::new();
+    h.connect();
+    h.summary_online();
+    h.summary_play();
+    h.ticks(600);
+    assert_eq!(h.state(), PlayerState::Playing);
+}
+
+/// Its `offline` covers a crash, so it can't be shown as a clean stop.
+#[test]
+fn summary_player_offline_is_down() {
+    let mut h = Harness::summary_playing();
+    h.live("status", "offline");
+    assert_eq!(h.state(), PlayerState::Down);
+    assert_eq!(h.kinds(), vec![Kind::ConnectionLost]);
+    assert_eq!(
+        h.events[0].detail,
+        "Stopped, crashed or cut off, while playing"
+    );
+    h.events.clear();
+    h.advance(31.0);
+    h.summary_online();
+    h.ticks(GRACE);
+    assert_eq!(h.state(), PlayerState::Idle);
+    assert_eq!(h.kinds(), vec![Kind::BackOnline]);
+    assert_eq!(h.events[0].detail, "Back after 31 s");
+}
+
+/// Everything a `Counters` player leaves on the broker.
+fn leftovers(h: &mut Harness) {
+    h.retained("instance", &instance(INSTANCE_A));
+    h.retained("session_source", fixtures::SESSION_SOURCE_CLASSIC);
+    h.retained("session_output", fixtures::SESSION_OUTPUT);
+    h.retained("clock_status", "not_ready");
+    h.retained("device_state", "busy");
+    h.retained("stats", fixtures::STATS);
+}
+
+fn assert_no_leftovers(s: &Snapshot) {
+    assert!(s.instance.is_none());
+    assert_eq!((&s.clock_status, s.device_state), (&None, None));
+}
+
+#[test]
+fn counters_player_replaced_by_summary_player() {
+    let mut h = Harness::playing();
+    h.stats(|_| {});
+    h.live("clock_status", "not_ready");
+    h.live("device_state", "busy");
+    h.live("playing", "0");
+    h.live("status", "offline");
+    assert_eq!(h.state(), PlayerState::Stopped);
+    h.events.clear();
+
+    h.summary_online();
+    h.ticks(GRACE);
+    let s = h.snapshot();
+    assert_eq!(s.state, PlayerState::Idle);
+    assert_no_leftovers(&s);
+    assert!(s.figures.is_none() && s.history.is_empty());
+    assert_eq!(h.kinds(), vec![Kind::Restarted]);
+
+    h.summary_play();
+    for _ in 0..5 {
+        h.summary_stats(0, fixtures::PLAYER_STATISTICS);
+    }
+    let s = h.snapshot();
+    assert_eq!(s.health.unwrap().level, health::Level::Clean);
+    assert_eq!(h.kinds(), vec![Kind::Restarted, Kind::StartedPlaying]);
+}
+
+#[test]
+fn summary_player_replaced_by_counters_player() {
+    let mut h = Harness::summary_playing();
+    h.live("status", "offline");
+    h.events.clear();
+    h.live("status", "online");
+    h.live("instance", &instance(INSTANCE_B));
+    h.live("playing", "0");
+    assert_eq!(h.kinds(), vec![Kind::Restarted, Kind::StoppedPlaying]);
+    let s = h.snapshot();
+    assert!(s.instance.is_some());
+    assert!(s.figures.is_none() && s.history.is_empty());
+    h.live("session_source", fixtures::SESSION_SOURCE_CLASSIC);
+    h.live("session_output", fixtures::SESSION_OUTPUT);
+    h.live("playing", "1");
+    h.stats(|_| {});
+    h.stats(|_| {});
+    assert_eq!(h.snapshot().health.unwrap().level, health::Level::Clean);
+    h.ticks(6);
+    assert_eq!(h.state(), PlayerState::Stalled);
+    h.live("status", "offline");
+    assert_eq!(h.state(), PlayerState::Stopped);
+}
+
+#[test]
+fn summary_player_among_leftovers_when_this_service_starts() {
+    let mut h = Harness::new();
+    h.connect();
+    leftovers(&mut h);
+    h.retained("player_statistics", fixtures::PLAYER_STATISTICS);
+    h.retained("status", "online");
+    h.retained("playing", "1");
+    h.ticks(GRACE);
+    let s = h.snapshot();
+    assert_eq!(s.state, PlayerState::Playing);
+    assert_no_leftovers(&s);
+    for _ in 0..5 {
+        h.summary_stats(0, fixtures::PLAYER_STATISTICS);
+    }
+    let s = h.snapshot();
+    assert_eq!(s.health.as_ref().unwrap().level, health::Level::Clean);
+    assert_no_leftovers(&s);
+    assert!(h.events.is_empty(), "{:?}", h.kinds());
+}
+
+#[test]
+fn counters_player_among_leftovers_when_this_service_starts() {
+    let mut h = Harness::new();
+    h.connect();
+    h.retained("player_statistics", fixtures::PLAYER_STATISTICS);
+    h.retained("instance", &instance(INSTANCE_A));
+    h.retained("session_source", fixtures::SESSION_SOURCE_CLASSIC);
+    h.retained("session_output", fixtures::SESSION_OUTPUT);
+    h.retained("status", "online");
+    h.retained("playing", "1");
+    h.stats(|_| {});
+    h.stats(|_| {});
+    let s = h.snapshot();
+    assert!(s.instance.is_some() && s.figures.is_some());
+    assert!(h.events.is_empty(), "{:?}", h.kinds());
+}
+
+/// The broker sends its retained messages again on every connection.
+#[test]
+fn leftovers_after_a_reconnection() {
+    let mut h = Harness::playing();
+    h.live("status", "offline");
+    h.summary_online();
+    h.summary_play();
+    h.summary_stats(0, fixtures::PLAYER_STATISTICS);
+    h.summary_stats(0, fixtures::PLAYER_STATISTICS);
+    h.input(Input::Link(LinkEvent::Disconnected));
+    h.events.clear();
+    h.connect();
+    h.retained("status", "online");
+    leftovers(&mut h);
+    h.ticks(GRACE);
+    h.summary_stats(0, fixtures::PLAYER_STATISTICS);
+    let s = h.snapshot();
+    assert_eq!(s.health.as_ref().unwrap().level, health::Level::Clean);
+    assert_no_leftovers(&s);
+    assert!(h.events.is_empty(), "{:?}", h.kinds());
+}
+
+/// A restart of this service must not turn a clean stop into a failure.
+#[test]
+fn clean_stop_seen_only_as_retained_topics() {
+    for instance_first in [true, false] {
+        let mut h = Harness::new();
+        h.connect();
+        if instance_first {
+            h.retained("instance", &instance(INSTANCE_A));
+        }
+        h.retained("status", "offline");
+        if !instance_first {
+            h.retained("instance", &instance(INSTANCE_A));
+        }
+        assert_eq!(h.state(), PlayerState::Stopped);
+        h.live("status", "online");
+        h.live("instance", &instance(INSTANCE_B));
+        assert_eq!(h.kinds(), vec![Kind::Restarted]);
+    }
+}
+
+#[test]
+fn a_reconnection_does_not_repeat_a_device_event() {
+    let mut h = Harness::playing();
+    h.live("device_state", "busy");
+    h.input(Input::Link(LinkEvent::Disconnected));
+    h.events.clear();
+    h.connect();
+    h.retained("status", "online");
+    h.retained("instance", &instance(INSTANCE_A));
+    h.retained("device_state", "busy");
+    assert!(h.events.is_empty(), "{:?}", h.kinds());
+}

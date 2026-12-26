@@ -29,7 +29,7 @@ The Shairport Sync player this service follows.
 | `name` | `"Shairport Sync"` | Name shown on the page and in the CLI. |
 | `topic` | `"shairport"` | Must equal Shairport Sync's `mqtt.topic`. The service reads `<topic>/#` and sends transport commands to `<topic>/remote`. |
 
-Stall detection ("playing, but no statistics for 3 intervals") uses the `stats_interval` that Shairport Sync publishes in its `instance` topic, so there is nothing to set here. A Shairport Sync build that doesn't publish it gets no stall detection; the log says so.
+Stall detection ("playing, but no statistics for 3 intervals") uses the `stats_interval` that Shairport Sync publishes in its `instance` topic, or measures the interval when the build has no `instance` ([MQTT-SUMMARY.md](MQTT-SUMMARY.md)), so there is nothing to set here. With statistics off there is no stall detection.
 
 ## `[republish]`
 

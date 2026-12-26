@@ -143,3 +143,18 @@ fn time_axis_moves_on_while_nothing_plays() {
     assert_eq!(at(600.0), at(609.0));
     assert_ne!(at(600.0), at(610.0));
 }
+
+#[test]
+fn queue_without_a_high_is_a_line_only() {
+    let low = |ts, ms| Point {
+        max_dac_queue_ms: None,
+        ..queue_point(ts, Some((ms, ms)), 0)
+    };
+    let svg = plot(&[low(0.0, 100.0), low(600.0, 200.0)], 600, 600.0).into_string();
+    assert!(svg.contains(">200 ms</span>"), "{svg}");
+    assert!(
+        svg.contains(r#"class="queue-line" points="0.0,60.0 320.0,4.0""#),
+        "{svg}"
+    );
+    assert!(!svg.contains("queue-band"), "{svg}");
+}

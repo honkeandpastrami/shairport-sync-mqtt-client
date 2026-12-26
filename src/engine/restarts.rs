@@ -12,12 +12,16 @@ use crate::model::Status;
 pub enum Observation {
     ConnectionLost,
     Stopped,
-    /// Same instance came back after `lost`.
+    /// Same instance came back after `lost`. Without instances (`Summary`),
+    /// the player came back, restarted or not.
     BackOnline {
         outage: Duration,
     },
     /// New instance after a clean stop.
     Restarted,
+    /// A different build of the player took over from one that doesn't say how
+    /// it stopped.
+    Replaced,
     /// New instance in any other case.
     Crashed,
 }
@@ -30,13 +34,19 @@ pub struct RestartTracker {
     down: Option<Status>,
     lost_at: Option<Instant>,
     /// `online` arrived after `lost`; resolved by the next `instance`.
-    pending_back_online: Option<Instant>,
+    pending_back_online: Option<Duration>,
 }
 
 impl RestartTracker {
     /// The first status seen after this service starts is the current
-    /// state, not a change, and reports nothing.
-    pub fn on_status(&mut self, status: Status, now: Instant) -> Option<Observation> {
+    /// state, not a change, and reports nothing. `offline_is_clean`: the
+    /// player says `offline` only for a clean stop.
+    pub fn on_status(
+        &mut self,
+        status: Status,
+        offline_is_clean: bool,
+        now: Instant,
+    ) -> Option<Observation> {
         let previous = self.status.replace(status);
         if previous == Some(status) {
             return None;
@@ -47,39 +57,70 @@ impl RestartTracker {
                 self.lost_at = Some(now);
                 previous.map(|_| Observation::ConnectionLost)
             }
+            Status::Offline if !offline_is_clean => {
+                self.down = Some(Status::Offline);
+                self.lost_at = Some(now);
+                previous.map(|_| Observation::ConnectionLost)
+            }
             Status::Offline => {
                 self.down = Some(Status::Offline);
                 self.lost_at = None;
                 previous.map(|_| Observation::Stopped)
             }
             Status::Online => {
-                self.pending_back_online = self.lost_at.take();
+                self.pending_back_online = self
+                    .lost_at
+                    .take()
+                    .map(|lost_at| now.saturating_duration_since(lost_at));
                 None
             }
         }
     }
 
     /// The first instance seen after this service starts reports nothing.
-    pub fn on_instance(&mut self, instance: &str, now: Instant) -> Option<Observation> {
+    pub fn on_instance(&mut self, instance: &str) -> Option<Observation> {
         let Some(known) = &self.instance else {
+            let down = self.down.filter(|_| self.status != Some(Status::Online));
             self.record(instance);
+            // It is how this instance ended, when both are retained.
+            self.down = down;
             return None;
         };
         if known == instance {
-            return self
-                .pending_back_online
-                .take()
-                .map(|lost_at| Observation::BackOnline {
-                    outage: now.saturating_duration_since(lost_at),
-                });
+            return self.back_online();
         }
-        let observation = if self.down == Some(Status::Offline) {
+        let observation = self.new_process();
+        self.record(instance);
+        Some(observation)
+    }
+
+    /// An `online` after an outage, when no `instance` will tell more.
+    pub fn back_online(&mut self) -> Option<Observation> {
+        self.pending_back_online
+            .take()
+            .map(|outage| Observation::BackOnline { outage })
+    }
+
+    /// What it means that a new process runs.
+    pub fn new_process(&self) -> Observation {
+        if self.stopped() {
             Observation::Restarted
         } else {
             Observation::Crashed
+        }
+    }
+
+    /// `offline` was the last end seen of the current instance.
+    pub fn stopped(&self) -> bool {
+        self.down == Some(Status::Offline)
+    }
+
+    /// Forgets the instance: another build of the player runs now.
+    pub fn forget(&mut self) {
+        *self = Self {
+            status: self.status,
+            ..Self::default()
         };
-        self.record(instance);
-        Some(observation)
     }
 
     /// Whether `instance` differs from the one known.

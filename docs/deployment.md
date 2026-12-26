@@ -4,13 +4,21 @@ A typical setup: Shairport Sync on the AirPlay receiver, and Mosquitto, nginx an
 
 ## Shairport Sync
 
-It must publish the topics in [MQTT-RECEIVER.md](MQTT-RECEIVER.md) (`status`, `instance`, `stats`, ...). Upstream releases don't yet; they come from [this pull request](https://github.com/hgonzale/shairport-sync/pull/1). In `/etc/shairport-sync.conf`:
+Upstream releases don't publish the status and statistics topics yet. Either of two builds does, and the service detects which one runs:
+
+| Build | Statistics | Topics |
+| --- | --- | --- |
+| [Counters](https://github.com/hgonzale/shairport-sync/pull/1) | everything on the page | [MQTT-RECEIVER.md](MQTT-RECEIVER.md) |
+| [Summary](https://github.com/hgonzale/shairport-sync/pull/3) | the main ones ([usage.md](usage.md#figures)) | [MQTT-SUMMARY.md](MQTT-SUMMARY.md) |
+
+One `/etc/shairport-sync.conf` works for both:
 
 ```
 metadata =
 {
 	enabled = "yes";
 	include_cover_art = "yes";   // only for publish_cover
+	bitrate_stats_interval = 2.0; // summary build: required, off by default
 };
 
 mqtt =
@@ -21,12 +29,15 @@ mqtt =
 //	password = "...";
 	topic = "shairport";         // = player.topic here
 	publish_parsed = "yes";      // title, artist, album, volume, playing
+	publish_raw = "yes";         // summary build: audio formats and input bitrate
 	publish_retain = "yes";      // required
 	publish_cover = "yes";       // optional: cover art on the page
 	enable_remote = "yes";       // transport controls
-	stats_interval = 2.0;        // optional; this service reads it from `instance`
+	stats_interval = 2.0;        // counters build: optional
 };
 ```
+
+To compare the builds, keep both intervals the same, and swap the player at any time. The page follows within 3 s of the new one connecting, and starts a new plot.
 
 ## Mosquitto
 

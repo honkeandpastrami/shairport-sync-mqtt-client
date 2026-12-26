@@ -1,6 +1,6 @@
 # Agent guidelines
 
-Read [docs/development.md](docs/development.md) for the layout, commands, CI and releases. [docs/MQTT-RECEIVER.md](docs/MQTT-RECEIVER.md) is the contract with Shairport Sync: when it and the code disagree, it wins; flag the conflict instead of guessing. "spec §N" in code comments refers to the original design spec, which is not in the repo.
+Read [docs/development.md](docs/development.md) for the layout, commands, CI and releases. [docs/MQTT-RECEIVER.md](docs/MQTT-RECEIVER.md) is the contract with Shairport Sync, and [docs/MQTT-SUMMARY.md](docs/MQTT-SUMMARY.md) the one with its summary build: when they and the code disagree, they win; flag the conflict instead of guessing. "spec §N" in code comments refers to the original design spec, which is not in the repo.
 
 ## Hard rules
 

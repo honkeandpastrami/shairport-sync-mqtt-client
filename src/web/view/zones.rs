@@ -199,6 +199,13 @@ fn tiles<'a>(
             "packets",
             false,
         ),
+        // The same buffer, from a player that reports it as time.
+        tile(
+            "Buffer",
+            sm.min_buffer_ms.map(|v| num::fixed(v, 0)),
+            "ms",
+            false,
+        ),
         sm.min_ap2_buffer_bytes
             .zip(sm.max_ap2_buffer_bytes)
             .map(|(lo, hi)| {
@@ -236,6 +243,16 @@ fn tiles<'a>(
             "ppm",
             false,
         ),
+        // Drift and jitter together, from a player that doesn't tell them
+        // apart.
+        tile(
+            "Corrections",
+            sm.all_correction_ppm
+                .filter(|_| sm.net_correction_ppm.is_none())
+                .map(|v| num::fixed(v, 0)),
+            "ppm",
+            false,
+        ),
         tile(
             "Silence",
             sm.silence_fraction.map(|v| num::fixed(v * 100.0, 1)),
@@ -251,7 +268,10 @@ fn tiles<'a>(
         ),
         tile(
             "DAC queue",
-            range(sm.min_dac_queue_ms, sm.max_dac_queue_ms),
+            range(
+                sm.min_dac_queue_ms,
+                sm.max_dac_queue_ms.or(sm.min_dac_queue_ms),
+            ),
             "ms",
             sm.min_dac_queue_ms
                 .is_some_and(|v| v < t.min_dac_queue_ms_warn),

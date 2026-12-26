@@ -3,6 +3,7 @@
 //!
 //! It never reads a clock: the caller passes the time with every input.
 
+pub mod dialect;
 pub mod events;
 pub mod health;
 pub mod history;
@@ -11,15 +12,19 @@ pub mod restarts;
 pub mod sessions;
 pub mod smooth;
 pub mod state;
+pub mod summary;
 pub mod window;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::config::{self, Config};
-use crate::model::{ClockStatus, DeviceState, Instance, Stats, Status, Volume};
+use crate::model::{
+    ClockStatus, DeviceState, Instance, PlayerStatistics, Stats, Status, StreamType, Volume,
+};
 use crate::mqtt::LinkEvent;
 use crate::snapshot::{Cover, InstanceInfo, NowPlaying, Snapshot};
+use dialect::{Dialect, DialectTracker};
 use events::{Event, EventLog, Kind};
 use health::{Health, HealthInputs};
 use history::{History, Point};
@@ -28,6 +33,7 @@ use restarts::{Observation, RestartTracker};
 use sessions::SessionStore;
 use smooth::{Smoothed, Smoother};
 use state::{PlayerState, StateInputs};
+use summary::SummaryTracker;
 use window::{Figures, WindowTracker};
 
 /// The time of an input, on both clocks.
@@ -94,7 +100,9 @@ pub struct Engine {
     connected: bool,
     connected_at: Option<Instant>,
 
-    status: Option<Status>,
+    dialect: DialectTracker,
+    /// As received. Use [`Engine::status`], which knows what it means.
+    raw_status: Option<Status>,
     instance: Option<Instance>,
     active: Option<bool>,
     playing: Option<bool>,
@@ -115,6 +123,11 @@ pub struct Engine {
     /// Session of the latest `stats`.
     stats_session: Option<String>,
     windows: WindowTracker,
+    /// What a `Summary` player says about formats, in place of sessions.
+    stream_type: Option<StreamType>,
+    source_format: Option<String>,
+    output_format: Option<String>,
+    summary: SummaryTracker,
     figures: Option<Figures>,
     smoother: Smoother,
     smoothed: Option<Smoothed>,
@@ -138,7 +151,8 @@ impl Engine {
             settings,
             connected: false,
             connected_at: None,
-            status: None,
+            dialect: DialectTracker::default(),
+            raw_status: None,
             instance: None,
             active: None,
             playing: None,
@@ -155,6 +169,10 @@ impl Engine {
             source_session: None,
             stats_session: None,
             windows: WindowTracker::default(),
+            stream_type: None,
+            source_format: None,
+            output_format: None,
+            summary: SummaryTracker::default(),
             figures: None,
             smoother: Smoother::default(),
             smoothed: None,
@@ -178,9 +196,12 @@ impl Engine {
             Input::Link(LinkEvent::Connected) => {
                 self.connected = true;
                 self.connected_at = Some(now.mono);
+                self.dialect.connected();
+                self.summary.pause();
             }
             Input::Link(LinkEvent::Disconnected) => {
                 self.connected = false;
+                self.dialect.disconnected();
                 out.push(self.event(
                     Kind::MonitorDisconnected,
                     now,
@@ -207,7 +228,11 @@ impl Engine {
                     Err(e) => tracing::warn!("dropping message: {e}"),
                 }
             }
-            Input::Tick => {}
+            Input::Tick => {
+                if let Some(change) = self.dialect.tick(now.mono) {
+                    self.no_instance(change, now, &mut out);
+                }
+            }
         }
         self.history.trim(now.mono);
         self.report_changes(now, &mut out);
@@ -217,21 +242,28 @@ impl Engine {
     fn apply(&mut self, m: Msg, retain: bool, now: Now, out: &mut Vec<Event>) {
         match m {
             Msg::Status(s) => {
-                if let Some(obs) = self.restarts.on_status(s, now.mono) {
-                    out.push(self.observation(obs, now));
-                }
-                self.status = Some(s);
+                self.apply_status(s, retain, now, out);
             }
-            Msg::Instance(i) => self.apply_instance(i, now, out),
+            Msg::Instance(i) => self.apply_instance(i, retain, now, out),
             Msg::Active(a) => self.active = Some(a),
             Msg::Playing(p) => self.apply_playing(p, now, out),
             Msg::SessionSource(s) => {
+                self.saw_counters(retain, now, out);
                 self.source_session = Some(s.session.clone());
                 self.sessions.set_source(s);
             }
             Msg::SessionOutput(o) => self.sessions.set_output(o),
             Msg::ClockStatus(c) => self.clock = c,
             Msg::DeviceState(d) => self.device = d,
+            Msg::StreamType(t) => self.stream_type = t,
+            Msg::SourceFormat(f) => self.source_format = f,
+            Msg::OutputFormat(f) => self.output_format = f,
+            Msg::PlayerStatistics(p) => self.apply_player_statistics(p, retain, now, out),
+            // Totals and events of the past say nothing about now.
+            Msg::ReceiverStatistics(_) | Msg::InputCount(_) | Msg::PlayStart if retain => {}
+            Msg::ReceiverStatistics(r) => self.summary.on_receiver(r),
+            Msg::InputCount(c) => self.summary.on_input_count(c),
+            Msg::PlayStart => self.summary.on_play_start(),
             Msg::Stats(s) => self.apply_stats(*s, retain, now, out),
             Msg::Title(t) => self.title = t,
             Msg::Artist(a) => self.artist = a,
@@ -252,13 +284,102 @@ impl Engine {
         }
     }
 
-    fn apply_instance(&mut self, i: Instance, now: Now, out: &mut Vec<Event>) {
+    fn apply_status(&mut self, s: Status, retain: bool, now: Now, out: &mut Vec<Event>) {
+        match s {
+            // Only a `Counters` player has this value.
+            Status::Lost => {
+                let change = self.dialect.counters();
+                self.dialect_changed(change, now, out);
+            }
+            Status::Offline => {
+                if let Some(change) = self.dialect.offline() {
+                    self.no_instance(change, now, out);
+                }
+            }
+            Status::Online => {
+                self.dialect.online(retain, now.mono);
+                self.summary.on_online();
+            }
+        }
+        let clean = self.dialect.current() == Some(Dialect::Counters);
+        if let Some(obs) = self.restarts.on_status(s, clean, now.mono) {
+            out.push(self.observation(obs, now));
+        }
+        self.raw_status = Some(s);
+    }
+
+    /// The status by what it means. A `Summary` player's `offline` is its
+    /// last will, so it covers failures too, and must not pass for a clean
+    /// stop. Neither must one from an unknown player.
+    fn status(&self) -> Option<Status> {
+        match self.raw_status {
+            Some(Status::Offline) if self.dialect.current() != Some(Dialect::Counters) => {
+                Some(Status::Lost)
+            }
+            s => s,
+        }
+    }
+
+    /// Live messages of a kind only a `Counters` player sends.
+    fn saw_counters(&mut self, retain: bool, now: Now, out: &mut Vec<Event>) {
+        if !retain {
+            let change = self.dialect.counters();
+            self.dialect_changed(change, now, out);
+        }
+    }
+
+    /// An `online` was not followed by an `instance`: a `Summary` player.
+    fn no_instance(&mut self, change: Option<dialect::Change>, now: Now, out: &mut Vec<Event>) {
+        self.dialect_changed(change, now, out);
+        if let Some(obs) = self.restarts.back_online() {
+            out.push(self.observation(obs, now));
+        }
+    }
+
+    /// Another build of the player was found to run: nothing the previous one
+    /// said applies any more.
+    fn dialect_changed(&mut self, change: Option<dialect::Change>, now: Now, out: &mut Vec<Event>) {
+        let Some(change) = change else { return };
+        tracing::info!("the player publishes {}", change.to.describe());
+        self.history.clear();
+        self.windows.reset();
+        self.summary = SummaryTracker::default();
+        self.smoother.reset();
+        self.figures = None;
+        self.smoothed = None;
+        self.stats_session = None;
+        if change.to == Dialect::Summary {
+            self.instance = None;
+            self.clock = None;
+            self.device = None;
+        }
+        if change.replaced {
+            let obs = match change.to {
+                Dialect::Summary => self.restarts.new_process(),
+                Dialect::Counters => Observation::Replaced,
+            };
+            out.push(self.observation(obs, now));
+        }
+        self.restarts.forget();
+    }
+
+    fn apply_instance(&mut self, i: Instance, retain: bool, now: Now, out: &mut Vec<Event>) {
+        let change = if retain {
+            let stopped = self.restarts.stopped();
+            match self.dialect.retained_instance(&i.instance, stopped) {
+                Some(change) => change,
+                None => return,
+            }
+        } else {
+            self.dialect.instance(&i.instance)
+        };
+        self.dialect_changed(change, now, out);
         if self.restarts.is_new_instance(&i.instance) {
             self.history.clear();
             self.windows.reset();
             self.smoother.reset();
         }
-        if let Some(obs) = self.restarts.on_instance(&i.instance, now.mono) {
+        if let Some(obs) = self.restarts.on_instance(&i.instance) {
             out.push(self.observation(obs, now));
         }
         if i.stats_interval.is_none() {
@@ -271,12 +392,16 @@ impl Engine {
 
     fn apply_playing(&mut self, playing: bool, now: Now, out: &mut Vec<Event>) {
         let previous = self.playing.replace(playing);
+        if previous != Some(playing) {
+            self.summary.pause();
+        }
         if playing && previous != Some(true) {
             self.playing_since = Some(now.mono);
         }
         // Retained values may predate a failure (§5.2), and the first value
         // seen is the current state, not a change.
-        if self.status != Some(Status::Online) || previous.is_none() || previous == Some(playing) {
+        if self.status() != Some(Status::Online) || previous.is_none() || previous == Some(playing)
+        {
             return;
         }
         if playing {
@@ -292,6 +417,7 @@ impl Engine {
     }
 
     fn apply_stats(&mut self, stats: Stats, retain: bool, now: Now, out: &mut Vec<Event>) {
+        self.saw_counters(retain, now, out);
         if !retain {
             self.last_stats_at = Some(now.mono);
             self.last_stats_wall = Some(now.wall);
@@ -304,6 +430,36 @@ impl Engine {
         let Some(figures) = self.windows.push(stats, &formats) else {
             return;
         };
+        self.apply_figures(figures, now, out);
+    }
+
+    fn apply_player_statistics(
+        &mut self,
+        p: PlayerStatistics,
+        retain: bool,
+        now: Now,
+        out: &mut Vec<Event>,
+    ) {
+        if retain {
+            self.dialect.retained_summary();
+            return;
+        }
+        let (change, unconfirmed) = self.dialect.summary();
+        if unconfirmed {
+            self.no_instance(change, now, out);
+        } else {
+            self.dialect_changed(change, now, out);
+        }
+        self.last_stats_at = Some(now.mono);
+        self.last_stats_wall = Some(now.wall);
+        let figures = self.summary.push(p, self.stream_type, now.mono);
+        self.stats_session = Some(self.summary.session());
+        if let Some(figures) = figures {
+            self.apply_figures(figures, now, out);
+        }
+    }
+
+    fn apply_figures(&mut self, figures: Figures, now: Now, out: &mut Vec<Event>) {
         let faults = figures.faults;
         self.smoothed = Some(self.smoother.push(&figures));
         self.figures = Some(figures);
@@ -325,12 +481,17 @@ impl Engine {
     /// Reports changes of state and of conditions as events.
     fn report_changes(&mut self, now: Now, out: &mut Vec<Event>) {
         let state = self.state(now);
-        let online = self.status == Some(Status::Online);
-        let current = Conditions {
+        let counters = self.status() == Some(Status::Online) && self.dialect.is_counters();
+        let mut current = Conditions {
             state,
-            clock_problem: online && self.clock.as_ref().is_some_and(|c| !c.is_ok()),
-            device_busy: online && self.device == Some(DeviceState::Busy),
+            clock_problem: counters && self.clock.as_ref().is_some_and(|c| !c.is_ok()),
+            device_busy: counters && self.device == Some(DeviceState::Busy),
         };
+        if self.dialect.is_unconfirmed() {
+            // Not known yet, so not a change.
+            current.clock_problem = self.conditions.clock_problem;
+            current.device_busy = self.conditions.device_busy;
+        }
         let previous = std::mem::replace(&mut self.conditions, current);
 
         // Time not playing is a gap in the plot. It is marked at both ends,
@@ -374,10 +535,12 @@ impl Engine {
     fn observation(&mut self, obs: Observation, now: Now) -> Event {
         match obs {
             Observation::ConnectionLost => {
-                let detail = if self.playing == Some(true) {
-                    "No clean disconnect, while playing"
-                } else {
-                    "No clean disconnect"
+                let playing = self.playing == Some(true);
+                let detail = match (self.dialect.current(), playing) {
+                    (Some(Dialect::Counters), true) => "No clean disconnect, while playing",
+                    (Some(Dialect::Counters), false) => "No clean disconnect",
+                    (_, true) => "Stopped, crashed or cut off, while playing",
+                    (_, false) => "Stopped, crashed or cut off",
                 };
                 self.event(Kind::ConnectionLost, now, "Connection lost", detail)
             }
@@ -386,7 +549,12 @@ impl Engine {
                 Kind::BackOnline,
                 now,
                 "Back online",
-                format!("Back after {}, no restart", duration_text(outage)),
+                match self.dialect.current() {
+                    Some(Dialect::Counters) => {
+                        format!("Back after {}, no restart", duration_text(outage))
+                    }
+                    _ => format!("Back after {}", duration_text(outage)),
+                },
             ),
             Observation::Restarted => self.event(
                 Kind::Restarted,
@@ -394,6 +562,9 @@ impl Engine {
                 "Restarted",
                 "Clean stop, then started again",
             ),
+            Observation::Replaced => {
+                self.event(Kind::Restarted, now, "Restarted", "Another build runs now")
+            }
             Observation::Crashed => self.event(
                 Kind::Crashed,
                 now,
@@ -407,13 +578,15 @@ impl Engine {
         self.events.push(kind, now.unix() as i64, title, detail)
     }
 
-    /// Shairport Sync's `stats_interval`, from `instance`; `0` (no stall
-    /// detection) until a player that publishes it is seen.
+    /// Seconds between statistics: from `instance`, or measured when the
+    /// player doesn't publish it. `0` (no stall detection) until known.
     fn stats_interval(&self) -> f64 {
-        self.instance
-            .as_ref()
-            .and_then(|i| i.stats_interval)
-            .unwrap_or(0.0)
+        match self.dialect.current() {
+            Some(Dialect::Counters) => self.instance.as_ref().and_then(|i| i.stats_interval),
+            Some(Dialect::Summary) => self.summary.interval_secs(),
+            None => None,
+        }
+        .unwrap_or(0.0)
     }
 
     /// Time since a `stats` message last arrived, or since one could first
@@ -429,7 +602,7 @@ impl Engine {
     fn state(&self, now: Now) -> PlayerState {
         state::evaluate(&StateInputs {
             connected: self.connected,
-            status: self.status,
+            status: self.status(),
             playing: self.playing == Some(true),
             stats_interval: self.stats_interval(),
             stats_silence: self.stats_silence(now),
@@ -438,11 +611,12 @@ impl Engine {
 
     fn health(&self, now: Now) -> Option<Health> {
         let state = self.state(now);
+        let counters = self.dialect.is_counters();
         health::health(&HealthInputs {
             state,
             stats_silence: self.stats_silence(now),
-            clock: self.clock.as_ref(),
-            device: self.device,
+            clock: self.clock.as_ref().filter(|_| counters),
+            device: self.device.filter(|_| counters),
             muted: self.volume.is_some_and(|v| v.is_muted()),
             // Only a window of the session playing now says anything about now.
             window: self
@@ -454,16 +628,31 @@ impl Engine {
     }
 
     fn source_format(&self) -> Option<String> {
+        if !self.dialect.is_counters() {
+            return self.source_format.clone();
+        }
         let session = self.source_session.as_ref()?;
         Some(self.sessions.source(session)?.describe())
     }
 
     pub fn snapshot(&self, now: Now) -> Snapshot {
-        let online = self.status == Some(Status::Online);
-        let formats = self
-            .source_session
-            .as_ref()
-            .and_then(|s| self.sessions.formats(s));
+        let counters = self.dialect.is_counters();
+        // Topics only a `Counters` player publishes, which may be left over
+        // from one, and only describe it while it is online.
+        let online = self.status() == Some(Status::Online) && counters;
+        let (stream_type, output_format) = if counters {
+            let session = self.source_session.as_ref();
+            (
+                session
+                    .and_then(|s| self.sessions.source(s))
+                    .map(|s| s.stream_type),
+                session
+                    .and_then(|s| self.sessions.formats(s))
+                    .map(|f| f.output.describe()),
+            )
+        } else {
+            (self.stream_type, self.output_format.clone())
+        };
         Snapshot {
             at: now.unix(),
             player: self.settings.player_name.clone(),
@@ -475,23 +664,22 @@ impl Engine {
                 artist: self.artist.clone(),
                 album: self.album.clone(),
                 client_name: self.client_name.clone(),
-                stream_type: self
-                    .source_session
-                    .as_ref()
-                    .and_then(|s| self.sessions.source(s))
-                    .map(|s| s.stream_type),
+                stream_type,
                 source_format: self.source_format(),
-                output_format: formats.map(|f| f.output.describe()),
+                output_format,
                 volume: self.volume.map(|v| v.airplay),
                 muted: self.volume.is_some_and(|v| v.is_muted()),
                 cover_hash: self.cover.as_ref().map(|c| c.hash.clone()),
             },
-            instance: self.instance.as_ref().map(|i| InstanceInfo {
-                start_time: i.start_time,
-                version: i.version.clone(),
-                backend: i.backend.clone(),
-            }),
-            // Other topics only describe the player while it is online.
+            instance: self
+                .instance
+                .as_ref()
+                .filter(|_| counters)
+                .map(|i| InstanceInfo {
+                    start_time: i.start_time,
+                    version: i.version.clone(),
+                    backend: i.backend.clone(),
+                }),
             clock_status: self.clock.as_ref().filter(|_| online).map(|c| c.0.clone()),
             device_state: self.device.filter(|_| online),
             figures: self.figures.clone(),

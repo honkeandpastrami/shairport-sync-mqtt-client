@@ -38,7 +38,7 @@ fn known_topics() {
 fn ignored_topics() {
     assert_eq!(p("shairport/remote", "play"), Ok(None));
     assert_eq!(p("shairport/ssnc/stat", "x"), Ok(None));
-    assert_eq!(p("shairport/play_start", "--"), Ok(None));
+    assert_eq!(p("shairport/play_end", "--"), Ok(None));
     assert_eq!(p("shairportx/status", "online"), Ok(None));
     assert_eq!(p("other/status", "online"), Ok(None));
 }
@@ -58,4 +58,33 @@ fn nested_base_topic() {
         &Bytes::from_static(b"0"),
     );
     assert_eq!(m, Ok(Some(Msg::Active(false))));
+}
+
+#[test]
+fn summary_topics() {
+    assert!(matches!(
+        p("shairport/player_statistics", fixtures::PLAYER_STATISTICS),
+        Ok(Some(Msg::PlayerStatistics(_)))
+    ));
+    assert!(matches!(
+        p("shairport/receiver_statistics", "0/0/3"),
+        Ok(Some(Msg::ReceiverStatistics(_)))
+    ));
+    assert_eq!(p("shairport/play_start", "--"), Ok(Some(Msg::PlayStart)));
+    assert_eq!(
+        p("shairport/stream_type", "Buffered"),
+        Ok(Some(Msg::StreamType(Some(StreamType::Buffered))))
+    );
+    assert_eq!(
+        p("shairport/ssnc/sdsc", "AAC/48000/F24/5.1"),
+        Ok(Some(Msg::SourceFormat(Some("AAC 48 kHz".into()))))
+    );
+    assert_eq!(
+        p("shairport/ssnc/odsc", "44100/S32_LE/2"),
+        Ok(Some(Msg::OutputFormat(Some("S32_LE 44.1 kHz".into()))))
+    );
+    assert!(matches!(
+        p("shairport/ssnc/abrt", "64000/96000/48000"),
+        Ok(Some(Msg::InputCount(_)))
+    ));
 }

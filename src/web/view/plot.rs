@@ -2,7 +2,8 @@
 //!
 //! One plot, two y axes sharing the time axis. The DAC queue (left) is the
 //! headroom before an underrun: a band from its low to its high in each
-//! window, with a line along the low. Sync error (right) is centred on 0.
+//! window, with a line along the low. A player that reports no high has the
+//! line only. Sync error (right) is centred on 0.
 //! Windows with audible faults get a tick on the baseline. Colours are fixed:
 //! warnings belong to the tiles and the status box, not the plot.
 
@@ -65,7 +66,7 @@ pub fn plot(points: &[Point], window_secs: u64, now: f64) -> Html {
     let queue_top = nice(
         points
             .iter()
-            .filter_map(|p| p.max_dac_queue_ms)
+            .filter_map(|p| p.max_dac_queue_ms.or(p.min_dac_queue_ms))
             .fold(MIN_QUEUE_BOUND_MS, f64::max),
     );
     let idle_end = (now / IDLE_STEP_SECS).floor() * IDLE_STEP_SECS;
@@ -87,18 +88,17 @@ pub fn plot(points: &[Point], window_secs: u64, now: f64) -> Html {
             )
         })
         .collect();
-    let queue = runs(points, |p| p.min_dac_queue_ms.zip(p.max_dac_queue_ms));
-    let queue_lows: Vec<String> = queue
+    let queue_lows: Vec<String> = runs(points, |p| p.min_dac_queue_ms)
         .iter()
         .map(|r| {
             line(
                 &r.iter()
-                    .map(|&(ts, (lo, _))| pt(x(ts), y_queue(lo)))
+                    .map(|&(ts, lo)| pt(x(ts), y_queue(lo)))
                     .collect::<Vec<_>>(),
             )
         })
         .collect();
-    let queue_bands: Vec<String> = queue
+    let queue_bands: Vec<String> = runs(points, |p| p.min_dac_queue_ms.zip(p.max_dac_queue_ms))
         .iter()
         .filter(|r| r.len() > 1)
         .map(|r| {

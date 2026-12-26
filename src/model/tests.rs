@@ -4,6 +4,8 @@ pub mod fixtures {
     pub const SESSION_SOURCE_CLASSIC: &str = "9f1c2a7be04d5531/Classic/ALAC/44100/S16_LE/2";
     pub const SESSION_SOURCE_BUFFERED: &str = "3b8e01d4c2a97f60/Buffered/AAC/48000/F24/5.1";
     pub const SESSION_OUTPUT: &str = "9f1c2a7be04d5531/44100/S32_LE/2";
+    /// MQTT-SUMMARY.md.
+    pub const PLAYER_STATISTICS: &str = "-0.41/22.7/195.7/1548.5/0/0";
     pub const STATS: &str = r#"{"v":1,"session":"9f1c2a7be04d5531","seq":1530,"t_us":81234567890,
  "input":{"rx_frames":3087000,"rx_bytes":12348000,"missing_packets":2,"late_packets":0,"too_late_packets":0,"resend_requests":3,"buffer_packets":220,"ap2_buffer_bytes":null},
  "processing":{"sync_samples":8771,"sync_error_sum":-2311,"sync_window_sum_us":3508400,"frames_inserted":12,"frames_deleted":31,"resyncs":0,"late_frame_drops":0,"silence_frames":3520,"sync_error_frames":-1},
@@ -147,4 +149,53 @@ fn volume() {
     assert!(Volume::parse(b"-144.00,0,0,0").unwrap().unwrap().is_muted());
     assert_eq!(Volume::parse(b"").unwrap(), None);
     assert!(Volume::parse(b"x").is_err());
+}
+
+#[test]
+fn player_statistics() {
+    let p = PlayerStatistics::parse(PLAYER_STATISTICS.as_bytes()).unwrap();
+    assert_eq!(
+        p,
+        PlayerStatistics {
+            sync_error_ms: Some(-0.41),
+            corrections_ppm: 22.7,
+            dac_queue_ms: Some(195.7),
+            input_buffer_ms: 1548.5,
+            underruns: 0,
+            resyncs: 0,
+        }
+    );
+    let p = PlayerStatistics::parse(b"n/a/0.0/n/a/1548.5/1/2").unwrap();
+    assert_eq!((p.sync_error_ms, p.dac_queue_ms), (None, None));
+    assert_eq!((p.underruns, p.resyncs), (1, 2));
+    for bad in [
+        "",
+        "--",
+        "0/0/0/0/0",
+        "0/0/0/0/0/0/0",
+        "0/n/a/0/0/0/0",
+        "0/0/0/0/-1/0",
+        "NaN/0/0/0/0/0",
+        "0/inf/0/0/0/0",
+    ] {
+        assert!(PlayerStatistics::parse(bad.as_bytes()).is_err(), "{bad}");
+    }
+    assert!(ReceiverStatistics::parse(b"1/2").is_err());
+    assert!(InputCount::parse(b"1/2/x").is_err());
+}
+
+#[test]
+fn formats_from_raw_metadata() {
+    assert_eq!(
+        source_format(b"ALAC/44100/S16_LE/2"),
+        Ok(Some("ALAC 44.1 kHz".into()))
+    );
+    assert_eq!(source_format(b"SSRC_NONE"), Ok(None));
+    assert_eq!(source_format(b"ALAC/x/S16_LE/2"), Ok(None));
+    assert_eq!(
+        output_format(b"48000/S32_LE/2"),
+        Ok(Some("S32_LE 48 kHz".into()))
+    );
+    assert_eq!(stream_type(b"AirPlay"), Ok(Some(StreamType::Classic)));
+    assert_eq!(stream_type(b"--"), Ok(None));
 }

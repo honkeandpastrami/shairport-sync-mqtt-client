@@ -3,8 +3,8 @@
 use bytes::Bytes;
 
 use crate::model::{
-    self, ClockStatus, DeviceState, Instance, PayloadError, SessionOutput, SessionSource, Stats,
-    Status, Volume,
+    self, ClockStatus, DeviceState, InputCount, Instance, PayloadError, PlayerStatistics,
+    ReceiverStatistics, SessionOutput, SessionSource, Stats, Status, StreamType, Volume,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -18,6 +18,16 @@ pub enum Msg {
     ClockStatus(Option<ClockStatus>),
     DeviceState(Option<DeviceState>),
     Stats(Box<Stats>),
+    PlayerStatistics(PlayerStatistics),
+    ReceiverStatistics(ReceiverStatistics),
+    /// A play session begins, so its totals start from 0.
+    PlayStart,
+    StreamType(Option<StreamType>),
+    /// Described, e.g. "AAC 48 kHz".
+    SourceFormat(Option<String>),
+    /// Described, e.g. "S32_LE 48 kHz".
+    OutputFormat(Option<String>),
+    InputCount(InputCount),
     Title(Option<String>),
     Artist(Option<String>),
     Album(Option<String>),
@@ -52,6 +62,14 @@ pub fn parse(base: &str, topic: &str, payload: &Bytes) -> Result<Option<Msg>, Pa
         "clock_status" => model::optional_text(p).map(|t| Msg::ClockStatus(t.map(ClockStatus))),
         "device_state" => DeviceState::parse(p).map(Msg::DeviceState),
         "stats" => Stats::parse(p).map(|s| Msg::Stats(Box::new(s))),
+        "player_statistics" => PlayerStatistics::parse(p).map(Msg::PlayerStatistics),
+        "receiver_statistics" => ReceiverStatistics::parse(p).map(Msg::ReceiverStatistics),
+        "play_start" => Ok(Msg::PlayStart),
+        "stream_type" => model::stream_type(p).map(Msg::StreamType),
+        // Raw metadata, only with `publish_raw`.
+        "ssnc/sdsc" => model::source_format(p).map(Msg::SourceFormat),
+        "ssnc/odsc" => model::output_format(p).map(Msg::OutputFormat),
+        "ssnc/abrt" => InputCount::parse(p).map(Msg::InputCount),
         "title" => model::optional_text(p).map(Msg::Title),
         "artist" => model::optional_text(p).map(Msg::Artist),
         "album" => model::optional_text(p).map(Msg::Album),

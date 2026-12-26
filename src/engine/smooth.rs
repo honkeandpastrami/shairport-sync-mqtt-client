@@ -91,6 +91,7 @@ pub struct Smoothed {
     pub max_dac_queue_ms: Option<f64>,
     pub min_buffer_packets: Option<f64>,
     pub max_buffer_packets: Option<f64>,
+    pub min_buffer_ms: Option<f64>,
     pub min_ap2_buffer_bytes: Option<f64>,
     pub max_ap2_buffer_bytes: Option<f64>,
 }
@@ -109,6 +110,7 @@ pub struct Smoother {
     max_dac_queue_ms: Hold,
     min_buffer: Hold,
     max_buffer: Hold,
+    min_buffer_ms: Hold,
     min_ap2_buffer: Hold,
     max_ap2_buffer: Hold,
 }
@@ -125,9 +127,9 @@ impl Smoother {
         if dt > 0.0 {
             let i = &f.increments;
             let net = i.frames_inserted.zip(i.frames_deleted).map(|(a, b)| a - b);
-            let all = i.frames_inserted.zip(i.frames_deleted).map(|(a, b)| a + b);
             self.net_correction.push(dt, net, i.frames_sent);
-            self.all_correction.push(dt, all, i.frames_sent);
+            self.all_correction
+                .push(dt, i.frames_corrected, i.frames_sent);
             self.output_fps_corrected
                 .push(dt, i.dac_frames, i.dac_corrected_us);
             self.min_input_rate.min(dt, f.input_kbit_s);
@@ -139,6 +141,7 @@ impl Smoother {
                 .min(dt, f.min_buffer_packets.map(|n| n as f64));
             self.max_buffer
                 .max(dt, f.max_buffer_packets.map(|n| n as f64));
+            self.min_buffer_ms.min(dt, f.min_buffer_ms);
             let ap2 = f.ap2_buffer_bytes.map(|n| n as f64);
             self.min_ap2_buffer.min(dt, ap2);
             self.max_ap2_buffer.max(dt, ap2);
@@ -163,6 +166,7 @@ impl Smoother {
             max_dac_queue_ms: self.max_dac_queue_ms.value,
             min_buffer_packets: self.min_buffer.value,
             max_buffer_packets: self.max_buffer.value,
+            min_buffer_ms: self.min_buffer_ms.value,
             min_ap2_buffer_bytes: self.min_ap2_buffer.value,
             max_ap2_buffer_bytes: self.max_ap2_buffer.value,
         }

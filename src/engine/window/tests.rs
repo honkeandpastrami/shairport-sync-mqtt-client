@@ -87,7 +87,7 @@ fn every_formula() {
     assert_eq!(f.min_buffer_packets, Some(200));
     assert_eq!(f.max_buffer_packets, Some(220));
     assert_eq!(f.ap2_buffer_bytes, None);
-    assert_eq!((f.output_rate, f.source_rate), (48000, 44100));
+    assert_eq!((f.output_rate, f.source_rate), (Some(48000), Some(44100)));
 }
 
 #[test]

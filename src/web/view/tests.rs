@@ -32,7 +32,7 @@ pub fn ctx() -> Ctx {
 fn figures() -> Figures {
     Figures {
         session: SESSION_ID.into(),
-        stream_type: StreamType::Buffered,
+        stream_type: Some(StreamType::Buffered),
         window_secs: 2.0,
         avg_sync_error_ms: Some(0.42),
         sync_window_ms: Some(1.2),
@@ -58,9 +58,10 @@ fn figures() -> Figures {
         max_dac_queue_ms: Some(118.0),
         min_buffer_packets: Some(200),
         max_buffer_packets: Some(220),
+        min_buffer_ms: None,
         ap2_buffer_bytes: Some(1_600_000),
-        output_rate: 48000,
-        source_rate: 48000,
+        output_rate: Some(48000),
+        source_rate: Some(48000),
         increments: Default::default(),
     }
 }
@@ -78,6 +79,7 @@ fn smoothed() -> Smoothed {
         max_dac_queue_ms: Some(120.0),
         min_buffer_packets: Some(190.0),
         max_buffer_packets: Some(230.0),
+        min_buffer_ms: None,
         min_ap2_buffer_bytes: Some(400_000.0),
         max_ap2_buffer_bytes: Some(1_600_000.0),
     }
@@ -475,4 +477,48 @@ fn zones_swap_without_a_settle_delay() {
         let html = zone(z, &playing());
         assert!(html.contains(r#"hx-swap="outerHTML settle:0ms""#), "{html}");
     }
+}
+
+/// A player that reports ready-made statistics: its figures are in the places
+/// of the ones they stand for, and what it doesn't report isn't shown.
+#[test]
+fn summary_player_statistics() {
+    let mut s = playing();
+    s.instance = None;
+    s.clock_status = None;
+    s.device_state = None;
+    let f = s.figures.as_mut().unwrap();
+    f.sync_window_ms = None;
+    f.faults.late_frame_drops = None;
+    s.smoothed = Some(Smoothed {
+        all_correction_ppm: Some(12.0),
+        min_dac_queue_ms: Some(195.7),
+        min_buffer_ms: Some(1548.5),
+        ..Smoothed::default()
+    });
+    let html = render_zone(Zone::Stats, &ctx(), &s).into_string();
+    let labels: Vec<&str> = html
+        .split(r#"<div class="figure"><span class="label">"#)
+        .skip(1)
+        .map(|t| t.split('<').next().unwrap())
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "Buffer",
+            "Sync error",
+            "Corrections",
+            "DAC queue",
+            "DAC format"
+        ]
+    );
+    assert!(html.contains(r#"1,548 <span class="unit">ms"#), "{html}");
+    assert!(html.contains(r#"196 <span class="unit">ms"#), "{html}");
+    assert!(html.contains("Underruns 0") && !html.contains("Late drops"));
+}
+
+#[test]
+fn corrections_are_not_shown_next_to_drift() {
+    let html = render_zone(Zone::Stats, &ctx(), &playing()).into_string();
+    assert!(html.contains("Drift") && !html.contains(">Corrections<"));
 }

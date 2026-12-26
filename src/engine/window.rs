@@ -55,7 +55,7 @@ pub struct Figures {
     /// Session the window belongs to. Internal: never shown.
     #[serde(skip)]
     pub session: String,
-    pub stream_type: StreamType,
+    pub stream_type: Option<StreamType>,
     pub window_secs: f64,
     pub avg_sync_error_ms: Option<f64>,
     pub sync_window_ms: Option<f64>,
@@ -77,10 +77,12 @@ pub struct Figures {
     pub max_dac_queue_ms: Option<f64>,
     pub min_buffer_packets: Option<i64>,
     pub max_buffer_packets: Option<i64>,
+    /// `Summary` only: it reports time, not packets.
+    pub min_buffer_ms: Option<f64>,
     /// Buffered only; the newer message's value.
     pub ap2_buffer_bytes: Option<u64>,
-    pub output_rate: u32,
-    pub source_rate: u32,
+    pub output_rate: Option<u32>,
+    pub source_rate: Option<u32>,
     /// The counter differences behind the figures, for smoothing.
     #[serde(skip)]
     pub increments: Increments,
@@ -94,6 +96,8 @@ pub struct Increments {
     pub frames_sent: Option<f64>,
     pub frames_inserted: Option<f64>,
     pub frames_deleted: Option<f64>,
+    /// Inserted plus deleted.
+    pub frames_corrected: Option<f64>,
     pub silence_frames: Option<f64>,
     /// Classic and Realtime only.
     pub rx_frames: Option<f64>,
@@ -193,6 +197,7 @@ fn compute(a: &Stats, b: &Stats, formats: &Formats) -> Figures {
         frames_sent: as_f64(d_sent),
         frames_inserted: as_f64(d_inserted),
         frames_deleted: as_f64(d_deleted),
+        frames_corrected: as_f64(d_inserted.zip(d_deleted).map(|(a, b)| a + b)),
         silence_frames: as_f64(d(ap.silence_frames, bp.silence_frames)),
         rx_frames: as_f64(d_rx_frames),
         rx_bytes: as_f64(d(ai.rx_bytes, bi.rx_bytes)),
@@ -213,7 +218,7 @@ fn compute(a: &Stats, b: &Stats, formats: &Formats) -> Figures {
 
     Figures {
         session: b.session.clone(),
-        stream_type,
+        stream_type: Some(stream_type),
         window_secs: d_t_us.map_or(0.0, |us| us as f64 / 1e6),
         avg_sync_error_ms,
         sync_window_ms,
@@ -247,12 +252,13 @@ fn compute(a: &Stats, b: &Stats, formats: &Formats) -> Figures {
             .buffer_packets
             .zip(bi.buffer_packets)
             .map(|(x, y)| x.max(y)),
+        min_buffer_ms: None,
         ap2_buffer_bytes: match stream_type {
             StreamType::Buffered => bi.ap2_buffer_bytes,
             _ => None,
         },
-        output_rate,
-        source_rate,
+        output_rate: Some(output_rate),
+        source_rate: Some(source_rate),
         increments,
     }
 }

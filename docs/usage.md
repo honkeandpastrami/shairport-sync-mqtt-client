@@ -6,7 +6,7 @@
 
 ### Plot
 
-Left axis: DAC queue, low to high per window, with a line on the low. Right axis: sync error. A red tick marks a window with dropouts. A gap is time when nothing played, or no statistics arrived.
+Left axis: DAC queue, low to high per window, with a line on the low. Right axis: sync error. The summary build reports only the low, so there is no band. A red tick marks a window with dropouts. A gap is time when nothing played, or no statistics arrived.
 
 ### Figures
 
@@ -25,6 +25,17 @@ Left axis: DAC queue, low to high per window, with a line on the low. Right axis
 | DAC rate | Average | Frames per second the output device plays, by the NTP-disciplined clock. |
 | DAC queue | Low/high | Audio waiting in the output device. 0 is an underrun. Marked below `health.min_dac_queue_ms_warn`. |
 | DAC format | Latest | Sample format and rate sent to the output device. |
+
+The [summary build](deployment.md#shairport-sync) of Shairport Sync reports fewer figures. With it:
+
+| Figure | Difference |
+|---|---|
+| Input bitrate, DAC format, source format | Need `publish_raw`. |
+| Buffer | Lowest, in ms instead of packets. |
+| Corrections | Replaces Drift and Jitter corrections, which it doesn't tell apart. |
+| DAC queue | Lowest only. It is measured on every packet, so it catches dips the counters build misses. |
+| AP2 buffer, Sync window, Silence, DAC rate | Not reported. |
+| Clock, output device, late drops, up since, version | Not reported. Late drops count as resyncs. |
 
 The fault chips count the latest window. "Dropouts in 10 min" sums them over the plot's span.
 
@@ -61,8 +72,8 @@ Each is published on change and again after every reconnect. `state` becomes `un
 | `playing` | Audio is playing and statistics arrive. |
 | `stalled` | Shairport Sync says it is playing, but statistics stopped. |
 | `idle` | Online, nothing playing. |
-| `stopped` | Shairport Sync shut down cleanly. |
-| `down` | Shairport Sync lost its broker connection or crashed. |
+| `stopped` | Shairport Sync shut down cleanly. Counters build only. |
+| `down` | Shairport Sync lost its broker connection or crashed. With the summary build also a clean stop, which it doesn't tell apart. |
 | `unknown` | This service isn't connected to the broker. |
 
 Transport commands go straight to Shairport Sync's `<player.topic>/remote`; this service adds no command topic.
