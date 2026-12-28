@@ -146,12 +146,12 @@ pub fn page(ctx: &Ctx, title: &str, zones: &[(Zone, String)]) -> Html {
                 div.container {
                     (zone(Zone::Title))
                     div.zones {
-                        section.card.action-card aria-label="Now playing and controls" {
+                        section.card aria-label="Now playing and controls" {
                             (zone(Zone::Action))
                         }
                         // Folded at first. The zones inside are swapped, the
                         // <details> is not, so it stays as the user left it.
-                        section.card.stats-card aria-label="Playback statistics" {
+                        section.card aria-label="Playback statistics" {
                             details.fold {
                                 summary.card-head {
                                     h2 { "Statistics" }
@@ -160,7 +160,7 @@ pub fn page(ctx: &Ctx, title: &str, zones: &[(Zone, String)]) -> Html {
                                 div.fold-body { (zone(Zone::Stats)) }
                             }
                         }
-                        section.card.events-card aria-label="Recent events" {
+                        section.card aria-label="Recent events" {
                             details.fold {
                                 summary.card-head {
                                     h2 { "Recent events" }
