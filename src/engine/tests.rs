@@ -437,6 +437,41 @@ fn offline_player_and_lost_broker_are_gaps_in_the_history() {
 // Playing events
 
 #[test]
+fn figures_are_dropped_when_older_than_the_history() {
+    type End = fn(&mut Harness);
+    let ends: [(&str, End); 3] = [
+        ("player offline", Harness::offline),
+        ("broker lost", |h| {
+            h.input(Input::Link(LinkEvent::Disconnected));
+        }),
+        ("stopped", |h| h.live("playing", "0")),
+    ];
+    for (name, end) in ends {
+        let mut h = Harness::playing();
+        end(&mut h);
+        h.ticks(600);
+        let s = h.snapshot();
+        assert!(s.figures.is_some() && s.smoothed.is_some(), "{name}");
+        h.ticks(1);
+        let s = h.snapshot();
+        assert!(s.figures.is_none() && s.smoothed.is_none(), "{name}");
+    }
+}
+
+#[test]
+fn figures_are_back_with_new_statistics() {
+    let mut h = Harness::playing();
+    h.offline();
+    h.ticks(601);
+    h.online("0");
+    h.play();
+    assert!(h.snapshot().figures.is_none());
+    h.stats();
+    h.stats();
+    assert!(h.snapshot().figures.is_some());
+}
+
+#[test]
 fn started_and_stopped_playing() {
     let mut h = Harness::playing();
     h.live("playing", "0");

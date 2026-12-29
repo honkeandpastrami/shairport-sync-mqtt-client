@@ -147,6 +147,16 @@ fn assert_clean(html: &str) {
     );
 }
 
+/// The zone is there to receive updates, but has no content at all, not even
+/// whitespace: the stylesheet hides the card with `:empty`.
+fn assert_no_stats(s: &Snapshot) {
+    let stats = zone(Zone::Stats, s);
+    assert!(
+        stats.starts_with(r#"<div class="stats"#) && stats.ends_with(r#"settle:0ms"></div>"#),
+        "{stats}"
+    );
+}
+
 #[test]
 fn playing_clean() {
     let s = playing();
@@ -337,6 +347,19 @@ fn down() {
 }
 
 #[test]
+fn outdated_statistics_are_removed() {
+    for state in [PlayerState::Down, PlayerState::Unknown, PlayerState::Idle] {
+        let mut s = with_state(state, None);
+        s.figures = None;
+        s.smoothed = None;
+        assert_no_stats(&s);
+        assert_clean(&page_html(&s));
+    }
+    let css = include_str!("../../../assets/style.css");
+    assert!(css.contains(".card:has(#stats:empty) { display: none; }"));
+}
+
+#[test]
 fn unknown() {
     let mut s = with_state(PlayerState::Unknown, None);
     s.broker_connected = false;
@@ -367,7 +390,7 @@ fn empty_start() {
     assert!(html.contains("Nothing playing") && html.contains("No track information"));
     assert!(html.contains("No events yet."));
     assert!(html.contains("Not seen since the monitor started"));
-    assert!(!html.contains("class=\"figures\""));
+    assert_no_stats(&s);
     assert!(!html.contains("<img"), "no cover: placeholder only");
 }
 

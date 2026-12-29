@@ -25,7 +25,8 @@ pub struct Snapshot {
     pub health: Option<Health>,
     pub broker_connected: bool,
     pub now_playing: NowPlaying,
-    /// The latest window; last known while not playing.
+    /// The latest window; last known while not playing, until it is older than
+    /// the history window.
     pub figures: Option<Figures>,
     /// The figures the page's tiles show, smoothed over recent windows.
     pub smoothed: Option<Smoothed>,
