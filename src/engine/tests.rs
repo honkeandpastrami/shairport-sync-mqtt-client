@@ -220,13 +220,7 @@ fn an_offline_player_is_down() {
     h.online("0");
     assert_eq!(h.state(), PlayerState::Idle);
     assert_eq!(h.kinds(), [Kind::ConnectionLost, Kind::BackOnline]);
-    assert_eq!(
-        h.details(),
-        [
-            "Stopped, crashed or cut off, while playing",
-            "Back after 31 s"
-        ]
-    );
+    assert_eq!(h.details(), ["", "Back after 31 s"]);
 }
 
 #[test]

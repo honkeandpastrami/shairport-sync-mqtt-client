@@ -249,15 +249,10 @@ impl Engine {
             Status::Offline if changed => {
                 self.offline_since = Some(now.mono);
                 // What it played is over, whatever it says when it is back.
-                let was_playing = self.playing.take() == Some(true);
+                self.playing = None;
                 // The first status seen is the current state, not a change.
                 if previous.is_some() {
-                    let detail = if was_playing {
-                        "Stopped, crashed or cut off, while playing"
-                    } else {
-                        "Stopped, crashed or cut off"
-                    };
-                    out.push(self.event(Kind::ConnectionLost, now, "Connection lost", detail));
+                    out.push(self.event(Kind::ConnectionLost, now, "Connection lost", ""));
                 }
             }
             Status::Offline => {}
