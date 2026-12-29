@@ -259,6 +259,7 @@ label.cover:has(input:focus-visible) { outline: 2px solid var(--text); outline-o
   background: rgba(255,255,255,.08);
   color: var(--text-2);
 }
+.chip .blank { visibility: hidden; }
 .chip.warn { background: rgba(245,179,61,.16); color: var(--warn-text); }
 
 /* Events */

@@ -147,16 +147,34 @@ fn assert_clean(html: &str) {
     );
 }
 
-/// The section keeps its place, with an empty plot and no figures.
+/// The labels of the figures and counters, in page order.
+fn stat_labels(stats: &str) -> Vec<&str> {
+    let after = |sep: &'static str| {
+        stats
+            .split(sep)
+            .skip(1)
+            .map(|t| t.split('<').next().unwrap())
+    };
+    after(r#"<div class="figure"><span class="label">"#)
+        .chain(after(r#"<span class="chip">"#).map(|t| t.trim_end_matches([' ', '0'])))
+        .collect()
+}
+
+/// Everything keeps its place, with an empty plot and blank values.
 fn assert_no_stats(s: &Snapshot) {
-    let html = page_html(s);
-    assert!(html.contains(r#"<section class="card" aria-label="Playback statistics">"#));
     let stats = zone(Zone::Stats, s);
     assert!(stats.contains(r#"class="stats dim""#), "{stats}");
     assert!(stats.contains(r#"class="plot""#), "{stats}");
-    for gone in ["<polyline", r#"class="figure"#, r#"class="chip"#] {
-        assert!(!stats.contains(gone), "{gone} in {stats}");
-    }
+    assert!(!stats.contains("<polyline"), "{stats}");
+    assert_eq!(
+        stat_labels(&stats),
+        stat_labels(&zone(Zone::Stats, &playing()))
+    );
+    assert_eq!(
+        stats.matches("<span class=\"value\">\u{a0}</span>").count(),
+        6
+    );
+    assert_eq!(stats.matches(r#"<span class="blank">0</span>"#).count(), 3);
 }
 
 #[test]
@@ -184,20 +202,19 @@ fn playing_clean() {
     assert_eq!(html.matches(r#"role="status""#).count(), 1, "one status");
     assert!(!html.contains("Audio clean"));
     let stats = zone(Zone::Stats, &s);
-    let labels: Vec<&str> = stats
-        .split(r#"<div class="figure"><span class="label">"#)
-        .skip(1)
-        .map(|t| t.split('<').next().unwrap())
-        .collect();
     assert_eq!(
-        labels,
+        stat_labels(&stats),
         [
             "Input bitrate",
             "Min buffer",
             "Sync error",
             "Corrections",
             "Min DAC queue",
-            "DAC format"
+            "DAC format",
+            "Missing packets",
+            "Resyncs",
+            "Underruns",
+            "0 dropouts in 10 min"
         ]
     );
     for text in [
@@ -346,6 +363,18 @@ fn down() {
     let stats = zone(Zone::Stats, &s);
     assert!(stats.contains("class=\"stats dim\""));
     assert_clean(&page_html(&s));
+}
+
+#[test]
+fn an_unknown_figure_is_blank() {
+    let mut s = playing();
+    s.smoothed.as_mut().unwrap().min_input_kbit_s = None;
+    let stats = zone(Zone::Stats, &s);
+    assert_eq!(
+        stat_labels(&stats),
+        stat_labels(&zone(Zone::Stats, &playing()))
+    );
+    assert!(stats.contains("Input bitrate</span><span class=\"value\">\u{a0}</span>"));
 }
 
 #[test]

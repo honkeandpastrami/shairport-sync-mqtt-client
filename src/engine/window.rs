@@ -42,7 +42,7 @@ impl Faults {
 }
 
 /// Figures for one window. A figure is `None` when the player doesn't know it.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Figures {
     /// Play session the window belongs to. Internal: never shown.
     #[serde(skip)]

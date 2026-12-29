@@ -2,7 +2,7 @@
 
 ## Web page
 
-`http://127.0.0.1:8497/airplay/` by default (`web.listen` + `web.base_path`), reachable only from the same machine unless proxied ([deployment.md](deployment.md#nginx)). It shows the player's state, what is playing, playback health, a plot of the last 10 minutes of DAC queue and sync error, and recent events. The status at the top names the problem when playback has one. It updates live. The server pushes changes, so there is nothing to refresh. Statistics and events start folded. When statistics stop, the last ones stay dimmed until they are older than the plot, then they are removed and the section is empty until new ones arrive. Prev, play/pause, next and stop are disabled while the player is down or unknown.
+`http://127.0.0.1:8497/airplay/` by default (`web.listen` + `web.base_path`), reachable only from the same machine unless proxied ([deployment.md](deployment.md#nginx)). It shows the player's state, what is playing, playback health, a plot of the last 10 minutes of DAC queue and sync error, and recent events. The status at the top names the problem when playback has one. It updates live. The server pushes changes, so there is nothing to refresh. Statistics and events start folded. When statistics stop, the last ones stay dimmed until they are older than the plot, then the plot and the values are blank until new ones arrive. Prev, play/pause, next and stop are disabled while the player is down or unknown.
 
 ### Plot
 
@@ -11,6 +11,8 @@ Left axis: the lowest DAC queue in each window. Right axis: sync error. A red ti
 ### Figures
 
 "Latest" is the last statistics window, 2 s with the [recommended settings](deployment.md#shairport-sync). "Average" is a moving average over roughly the last 30 s. "Lowest" shows a new low at once, then drifts back to the current level over roughly 30 s, so a brief dip stays visible. "Low/high" does the same in both directions.
+
+A value that isn't known is blank.
 
 | Figure | Over | What it tells you |
 |---|---|---|

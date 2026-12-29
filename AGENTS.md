@@ -37,7 +37,7 @@ Read [docs/development.md](docs/development.md) for the layout, commands, CI and
 - Every kind of information has a fixed place, the same in every state; a state change only changes content and accent colour.
 - Never truncate text (no ellipsis, no `text-overflow`); wrap it.
 - Never show instance ids, session ids, pids or hashes.
-- A figure with no value is hidden, never shown as "n/a" or "—". The cover is small by default.
+- Sections, figures and counters never appear or disappear. Without data their place stays, with the value blank, never "n/a" or "—". The cover is small by default.
 - Dark only, colours from CSS custom properties, 4.5:1 contrast including dimmed content, touch targets of at least 44 px, real `<button>`s with `aria-label`, and `prefers-reduced-motion` respected.
 - Check UI changes in a real browser at phone, tablet and laptop widths, with `dev/sample-player.sh` feeding a local broker ([development.md](docs/development.md#run-it-with-sample-data)). Look at the playing, stalled and down states.
 
