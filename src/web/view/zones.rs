@@ -154,11 +154,14 @@ pub(super) fn span_text(secs: u64) -> String {
 
 struct Tile<'a> {
     label: &'static str,
-    value: String,
+    /// Blank when `None`.
+    value: Option<String>,
     unit: &'a str,
     warn: bool,
 }
 
+/// Always the same tiles, so that none appears or goes as statistics do.
+///
 /// Sync error is already an average over hundreds of measurements, so it shows
 /// the latest window, as the plot and the health verdict do. The rest show the
 /// smoothed figures. The output format is e.g. "S32_LE 48 kHz", shown as value
@@ -168,20 +171,21 @@ fn tiles<'a>(
     f: &Figures,
     sm: &Smoothed,
     output_format: Option<&'a str>,
-) -> Vec<Tile<'a>> {
+) -> [Tile<'a>; 6] {
     let t = &ctx.thresholds;
-    let tile = |label, value: Option<String>, unit, warn| {
-        value.map(|value| Tile {
-            label,
-            value,
-            unit,
-            warn,
-        })
+    let tile = |label, value, unit, warn| Tile {
+        label,
+        value,
+        unit,
+        warn,
     };
     let input_kbit_s = sm
         .min_input_kbit_s
         .zip(sm.max_input_kbit_s)
         .map(|(lo, hi)| num::range(lo, hi, 1.0, 0));
+    let (format, rate) = output_format
+        .map(|of| of.split_once(' ').unwrap_or((of, "")))
+        .unzip();
     [
         // Input
         tile("Input bitrate", input_kbit_s, "kbit/s", false),
@@ -213,70 +217,68 @@ fn tiles<'a>(
             sm.min_dac_queue_ms
                 .is_some_and(|v| v < t.min_dac_queue_ms_warn),
         ),
-        output_format.map(|of| {
-            let (value, unit) = of.split_once(' ').unwrap_or((of, ""));
-            Tile {
-                label: "DAC format",
-                value: value.to_string(),
-                unit,
-                warn: false,
-            }
-        }),
+        tile(
+            "DAC format",
+            format.map(str::to_string),
+            rate.unwrap_or_default(),
+            false,
+        ),
     ]
-    .into_iter()
-    .flatten()
-    .collect()
 }
 
-/// Text, and whether it is a warning.
-fn chips(s: &Snapshot) -> Vec<(String, bool)> {
-    let Some(f) = &s.figures else { return vec![] };
-    let mut chips: Vec<(String, bool)> = [
-        ("Missing packets", f.faults.missing_packets),
-        ("Resyncs", f.faults.resyncs),
-        ("Underruns", f.faults.underruns),
-    ]
-    .into_iter()
-    .filter_map(|(label, n)| n.map(|n| (format!("{label} {n}"), n > 0)))
-    .collect();
+/// The fault counters, always all of them.
+fn chips(f: &Figures, s: &Snapshot) -> Html {
     let total = s.history_faults;
     let s_ = if total == 1 { "" } else { "s" };
-    chips.push((
-        format!(
-            "{total} dropout{s_} in {}",
-            span_text(s.history_window_secs)
-        ),
-        total > 0,
-    ));
-    chips
+    html! {
+        div.chips {
+            @for (label, n) in [
+                ("Missing packets", f.faults.missing_packets),
+                ("Resyncs", f.faults.resyncs),
+                ("Underruns", f.faults.underruns),
+            ] {
+                span.chip.warn[n.is_some_and(|n| n > 0)] {
+                    (label) " "
+                    // An invisible digit keeps the chip's width.
+                    @if let Some(n) = n { (n) } @else { span.blank { "0" } }
+                }
+            }
+            span.chip.warn[total > 0] {
+                (total) " dropout" (s_) " in " (span_text(s.history_window_secs))
+            }
+        }
+    }
 }
 
+/// The same layout with or without statistics. Without, the plot is empty and
+/// the values are blank.
 fn stats(ctx: &Ctx, s: &Snapshot) -> Html {
     let p = present(s);
     let dim = !p.active;
+    let f = s.figures.clone().unwrap_or_default();
+    let sm = s.smoothed.clone().unwrap_or_default();
+    // Retained by the broker, so it can outlast the statistics.
+    let output_format = s
+        .figures
+        .as_ref()
+        .and(s.now_playing.output_format.as_deref());
     html! {
         div #stats.stats.dim[dim] data-accent=(p.accent.as_str()) sse-swap="stats" hx-swap=(SWAP) {
             (plot::plot(&s.history, s.history_window_secs, s.at))
-            @if let (Some(f), Some(sm)) = (&s.figures, &s.smoothed) {
-                div.figures {
-                    @for t in tiles(ctx, f, sm, s.now_playing.output_format.as_deref()) {
-                        div.figure {
-                            span.label { (t.label) }
-                            span.value.warn[t.warn] {
-                                (t.value) " " span.unit { (t.unit) }
-                            }
+            div.figures {
+                @for t in tiles(ctx, &f, &sm, output_format) {
+                    div.figure {
+                        span.label { (t.label) }
+                        span.value.warn[t.warn] {
+                            // The space keeps the line's height.
+                            @if let Some(value) = &t.value {
+                                (value) " " span.unit { (t.unit) }
+                            } @else { "\u{a0}" }
                         }
                     }
                 }
             }
-            @let chips = chips(s);
-            @if !chips.is_empty() {
-                div.chips {
-                    @for (text, warn) in chips {
-                        span.chip.warn[warn] { (text) }
-                    }
-                }
-            }
+            (chips(&f, s))
         }
     }
 }

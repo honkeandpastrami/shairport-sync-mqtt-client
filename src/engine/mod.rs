@@ -198,6 +198,7 @@ impl Engine {
             Input::Tick => {}
         }
         self.history.trim(now.mono);
+        self.drop_outdated_figures(now);
         self.report_changes(now, &mut out);
         out
     }
@@ -329,6 +330,17 @@ impl Engine {
         });
         if faults.total() > 0 {
             out.push(self.events.dropouts(&faults, now.mono, now.unix() as i64));
+        }
+    }
+
+    /// Forgets the latest figures once the plot no longer reaches back to them.
+    fn drop_outdated_figures(&mut self, now: Now) {
+        let outdated = self
+            .last_stats_at
+            .is_some_and(|t| now.mono.saturating_duration_since(t) > self.settings.history_window);
+        if outdated {
+            self.figures = None;
+            self.smoothed = None;
         }
     }
 
