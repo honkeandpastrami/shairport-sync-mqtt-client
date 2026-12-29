@@ -205,9 +205,6 @@ label.cover:has(input:focus-visible) { outline: 2px solid var(--text); outline-o
 .fold[open] .chevron { transform: rotate(180deg); }
 .fold-body { padding-top: 16px; }
 
-/* No statistics, no card. The fold keeps its state for when they are back. */
-.card:has(#stats:empty) { display: none; }
-
 .stats { display: flex; flex-direction: column; gap: 16px; }
 
 /* Two y axes around one plot: DAC queue left, sync error right. Each axis

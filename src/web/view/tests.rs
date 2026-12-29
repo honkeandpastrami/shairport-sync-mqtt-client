@@ -147,14 +147,16 @@ fn assert_clean(html: &str) {
     );
 }
 
-/// The zone is there to receive updates, but has no content at all, not even
-/// whitespace: the stylesheet hides the card with `:empty`.
+/// The section keeps its place, with an empty plot and no figures.
 fn assert_no_stats(s: &Snapshot) {
+    let html = page_html(s);
+    assert!(html.contains(r#"<section class="card" aria-label="Playback statistics">"#));
     let stats = zone(Zone::Stats, s);
-    assert!(
-        stats.starts_with(r#"<div class="stats"#) && stats.ends_with(r#"settle:0ms"></div>"#),
-        "{stats}"
-    );
+    assert!(stats.contains(r#"class="stats dim""#), "{stats}");
+    assert!(stats.contains(r#"class="plot""#), "{stats}");
+    for gone in ["<polyline", r#"class="figure"#, r#"class="chip"#] {
+        assert!(!stats.contains(gone), "{gone} in {stats}");
+    }
 }
 
 #[test]
@@ -352,11 +354,10 @@ fn outdated_statistics_are_removed() {
         let mut s = with_state(state, None);
         s.figures = None;
         s.smoothed = None;
+        s.history = vec![];
         assert_no_stats(&s);
         assert_clean(&page_html(&s));
     }
-    let css = include_str!("../../../assets/style.css");
-    assert!(css.contains(".card:has(#stats:empty) { display: none; }"));
 }
 
 #[test]

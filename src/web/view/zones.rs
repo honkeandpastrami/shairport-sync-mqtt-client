@@ -229,7 +229,8 @@ fn tiles<'a>(
 }
 
 /// Text, and whether it is a warning.
-fn chips(f: &Figures, s: &Snapshot) -> Vec<(String, bool)> {
+fn chips(s: &Snapshot) -> Vec<(String, bool)> {
+    let Some(f) = &s.figures else { return vec![] };
     let mut chips: Vec<(String, bool)> = [
         ("Missing packets", f.faults.missing_packets),
         ("Resyncs", f.faults.resyncs),
@@ -250,14 +251,13 @@ fn chips(f: &Figures, s: &Snapshot) -> Vec<(String, bool)> {
     chips
 }
 
-/// Empty without figures, which hides the whole card (style.css).
 fn stats(ctx: &Ctx, s: &Snapshot) -> Html {
     let p = present(s);
     let dim = !p.active;
     html! {
         div #stats.stats.dim[dim] data-accent=(p.accent.as_str()) sse-swap="stats" hx-swap=(SWAP) {
+            (plot::plot(&s.history, s.history_window_secs, s.at))
             @if let (Some(f), Some(sm)) = (&s.figures, &s.smoothed) {
-                (plot::plot(&s.history, s.history_window_secs, s.at))
                 div.figures {
                     @for t in tiles(ctx, f, sm, s.now_playing.output_format.as_deref()) {
                         div.figure {
@@ -268,8 +268,11 @@ fn stats(ctx: &Ctx, s: &Snapshot) -> Html {
                         }
                     }
                 }
+            }
+            @let chips = chips(s);
+            @if !chips.is_empty() {
                 div.chips {
-                    @for (text, warn) in chips(f, s) {
+                    @for (text, warn) in chips {
                         span.chip.warn[warn] { (text) }
                     }
                 }
