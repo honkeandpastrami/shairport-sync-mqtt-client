@@ -398,11 +398,7 @@ fn page_shell() {
         )
     );
     assert!(html.contains("/airplay/assets/style.css?v="));
-    assert!(
-        html.contains(
-            r#"<section class="card action-card" aria-label="Now playing and controls">"#
-        )
-    );
+    assert!(html.contains(r#"<section class="card" aria-label="Now playing and controls">"#));
 }
 
 #[test]
