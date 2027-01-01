@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# release-type: whether a pull request is a major, a minor or a patch release.
+#
+#   packaging/release-type AUTHOR [LABEL...]
+#
+# It has exactly one of `release:major`, `release:minor` and `release:patch`,
+# and Dependabot's only the last. Anything else is an error, never a default.
+
+set -euo pipefail
+
+author=$1
+shift
+types=$(printf '%s\n' "$@" | grep -x 'release:.*' || true)
+case $types in
+    release:patch) echo patch ;;
+    release:major | release:minor)
+        [ "$author" != "dependabot[bot]" ] ||
+            { echo "Dependabot's pull requests must be release:patch" >&2; exit 1; }
+        echo "${types#release:}"
+        ;;
+    *)
+        echo "needs exactly one of the labels release:major, release:minor and release:patch, has: ${types//$'\n'/, }" >&2
+        exit 1
+        ;;
+esac

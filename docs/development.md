@@ -52,15 +52,16 @@ Nothing in the repo holds the version; `Cargo.toml` says `0.0.0`. `packaging/ver
 
 `ci.yml` runs on pull requests, in the merge queue and on `main`:
 
+- `label`: the pull request has exactly one release label (`packaging/release-type`). Changing a label runs CI again.
 - `check`: `just check`.
 - `deb`: builds the amd64 and armhf packages, then installs and runs each on Debian 12 and 13.
-- `gate`: passes only if both passed. It's the one required check.
+- `gate`: passes only if all three passed. It's the one required check.
 
 Actions are pinned by commit hash. Dependabot proposes updates for actions and crates weekly.
 
 ## Releases
 
-Every merge to `main` is a release (`release.yml`). The merged pull requests' labels pick the bump: `release:major`, `release:minor` (or no label) or `release:patch`. Dependabot's are always a patch. The workflow tags the commit, builds and smoke-tests both packages, creates the GitHub Release with the `.deb` files, and tells [debian-repo](https://github.com/honkeandpastrami/debian-repo) to republish. A failed run pushes nothing and can be re-run.
+Every merge to `main` is a release (`release.yml`). The merged pull requests' labels pick the bump: each needs exactly one of `release:major`, `release:minor` and `release:patch`, or CI fails. Dependabot's are always a patch. The workflow tags the commit, builds and smoke-tests both packages, creates the GitHub Release with the `.deb` files, and tells [debian-repo](https://github.com/honkeandpastrami/debian-repo) to republish. A failed run pushes nothing and can be re-run.
 
 ## Issues
 

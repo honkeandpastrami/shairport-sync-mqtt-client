@@ -43,5 +43,5 @@ Read [docs/development.md](docs/development.md) for the layout, commands, CI and
 
 ## PRs
 
-- One change per PR, labelled `release:major`, `release:minor` or `release:patch`. Its title becomes the release note: short and factual.
+- One change per PR, labelled with exactly one of `release:major`, `release:minor` and `release:patch`, or CI fails. Its title becomes the release note: short and factual.
 - Update `docs/` in the same PR when behaviour, config or packaging changes.
