@@ -7,8 +7,9 @@
 # The tag is pushed only once everything is built and tested, so a failed run
 # leaves nothing behind, and running it again picks the same version.
 #
-# Labels: `release:major`, `release:minor` (or none) and `release:patch` pick
-# the bump; Dependabot's pull requests are always a patch.
+# Labels: exactly one of `release:major`, `release:minor` and `release:patch`
+# on each pull request picks the bump (packaging/release-type); Dependabot's are
+# always a patch. Without one the release stops: fix the label and run it again.
 name: release
 
 on:
