@@ -38,11 +38,11 @@ dev/sample-player.sh stall                 # playing, then stalled after 10 s
 
 ```sh
 just check              # everything CI's check job runs
-just deb armhf          # build target/debian/shairport-sync-mqtt-client_<version>_armhf.deb
-just deb-smoke armhf trixie   # build it, install it on Debian 13 in a container, run it
+just deb arm64          # build target/debian/shairport-sync-mqtt-client_<version>_arm64.deb
+just deb-smoke arm64 trixie   # build it, install it on Debian 13 in a container, run it
 ```
 
-`just deb` needs `rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl armv7-unknown-linux-musleabihf`, [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) with zig, and [cargo-deb](https://github.com/kornelski/cargo-deb). The smoke test needs docker (or `CONTAINER=podman`) and, for arm64 and armhf on an x86 machine, qemu-user registered with binfmt_misc.
+`just deb` needs `rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl`, [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) with zig, and [cargo-deb](https://github.com/kornelski/cargo-deb). The smoke test needs docker (or `CONTAINER=podman`) and, for arm64 on an x86 machine, qemu-user registered with binfmt_misc.
 
 ## Versions
 
@@ -54,7 +54,7 @@ Nothing in the repo holds the version; `Cargo.toml` says `0.0.0`. `packaging/ver
 
 - `label`: the pull request has exactly one release label (`packaging/release-type`). Changing a label runs CI again.
 - `check`: `just check`.
-- `deb`: builds the amd64, arm64 and armhf packages, then installs and runs each on Debian 12 and 13.
+- `deb`: builds the amd64 and arm64 packages, then installs and runs each on Debian 12 and 13.
 - `gate`: passes only if all three passed. It's the one required check.
 
 Actions are pinned by commit hash. Dependabot proposes updates for actions and crates weekly.

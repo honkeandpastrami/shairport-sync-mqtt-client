@@ -7,8 +7,8 @@
 # service until /healthz answers 200, then purges it. The package has no
 # dependencies, so the container needs no apt: the broker runs in a separate
 # container (eclipse-mosquitto, native), and both share the host's network.
-# That keeps the slow part, apt under qemu, out of the Arm tests.
-# On an x86 machine, the Arm packages need qemu-user registered with binfmt_misc.
+# That keeps the slow part, apt under qemu, out of the arm64 test.
+# On an x86 machine, the arm64 package needs qemu-user registered with binfmt_misc.
 # Uses ports 1883 and 8497 on the host.
 # Uses docker unless CONTAINER is set (e.g. CONTAINER=podman).
 
@@ -21,8 +21,7 @@ run=${CONTAINER:-docker}
 case $deb in
     *_amd64.deb) platform=linux/amd64 ;;
     *_arm64.deb) platform=linux/arm64 ;;
-    *_armhf.deb) platform=linux/arm/v7 ;;
-    *) echo "not an amd64, arm64 or armhf package: $deb" >&2; exit 2 ;;
+    *) echo "not an amd64 or arm64 package: $deb" >&2; exit 2 ;;
 esac
 
 broker=$($run run -d --rm --network host docker.io/library/eclipse-mosquitto:2)
