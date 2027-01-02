@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # build-deb: the service as a Debian package, for one architecture.
 #
-#   packaging/build-deb amd64|armhf
+#   packaging/build-deb amd64|arm64|armhf
 #
 # Prints the package's path, target/debian/shairport-sync-mqtt-client_VERSION_ARCH.deb.
 # The version is packaging/version's. The binary is static (musl), so one
@@ -11,8 +11,9 @@ set -euo pipefail
 
 case ${1:-} in
     amd64) target=x86_64-unknown-linux-musl ;;
+    arm64) target=aarch64-unknown-linux-musl ;;
     armhf) target=armv7-unknown-linux-musleabihf ;;
-    *) echo "usage: $0 amd64|armhf" >&2; exit 2 ;;
+    *) echo "usage: $0 amd64|arm64|armhf" >&2; exit 2 ;;
 esac
 
 cd "$(dirname "$0")/.."
