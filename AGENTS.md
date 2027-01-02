@@ -22,7 +22,7 @@ Read [docs/development.md](docs/development.md) for the layout, commands, CI and
 - Engine behaviour is tested by feeding the `Engine` messages and ticks on an injected clock, as in `src/engine/tests.rs`. Payload fixtures come from the examples in `docs/player-topics.md`.
 - Rendering is tested on the zone HTML: the expected text is present, and nothing forbidden (see UX) is.
 - Never skip, ignore or loosen a test to get green; fix the cause.
-- Run `just check` before every push. Changes under `packaging/`, `Cargo.toml`'s `[package.metadata.deb]` or the workflows also need `just deb-smoke` on both architectures.
+- Run `just check` before every push. Changes under `packaging/`, `Cargo.toml`'s `[package.metadata.deb]` or the workflows also need `just deb-smoke` on every architecture.
 
 ## CI
 

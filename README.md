@@ -6,7 +6,7 @@ It reads the status and statistics topics listed in [docs/player-topics.md](docs
 
 ## Install
 
-Debian 12 or 13, amd64 or armhf: add the apt repository, then `sudo apt install shairport-sync-mqtt-client`. See [docs/install.md](docs/install.md).
+Debian 12 or 13, amd64, arm64 or armhf: add the apt repository, then `sudo apt install shairport-sync-mqtt-client`. See [docs/install.md](docs/install.md).
 
 ## Develop
 

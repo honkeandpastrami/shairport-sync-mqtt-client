@@ -14,7 +14,7 @@ check:
     ! grep -rn --include='*.rs' 'mod tests {' src
     cargo test --locked
 
-# Build the Debian package for one architecture (amd64 or armhf).
+# Build the Debian package for one architecture (amd64, arm64 or armhf).
 deb arch:
     packaging/build-deb {{arch}}
 

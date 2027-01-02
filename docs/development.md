@@ -42,7 +42,7 @@ just deb armhf          # build target/debian/shairport-sync-mqtt-client_<versio
 just deb-smoke armhf trixie   # build it, install it on Debian 13 in a container, run it
 ```
 
-`just deb` needs `rustup target add x86_64-unknown-linux-musl armv7-unknown-linux-musleabihf`, [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) with zig, and [cargo-deb](https://github.com/kornelski/cargo-deb). The smoke test needs docker (or `CONTAINER=podman`) and, for armhf on an x86 machine, qemu-user registered with binfmt_misc.
+`just deb` needs `rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl armv7-unknown-linux-musleabihf`, [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) with zig, and [cargo-deb](https://github.com/kornelski/cargo-deb). The smoke test needs docker (or `CONTAINER=podman`) and, for arm64 and armhf on an x86 machine, qemu-user registered with binfmt_misc.
 
 ## Versions
 
@@ -54,14 +54,14 @@ Nothing in the repo holds the version; `Cargo.toml` says `0.0.0`. `packaging/ver
 
 - `label`: the pull request has exactly one release label (`packaging/release-type`). Changing a label runs CI again.
 - `check`: `just check`.
-- `deb`: builds the amd64 and armhf packages, then installs and runs each on Debian 12 and 13.
+- `deb`: builds the amd64, arm64 and armhf packages, then installs and runs each on Debian 12 and 13.
 - `gate`: passes only if all three passed. It's the one required check.
 
 Actions are pinned by commit hash. Dependabot proposes updates for actions and crates weekly.
 
 ## Releases
 
-Every merge to `main` is a release (`release.yml`). The merged pull requests' labels pick the bump: each needs exactly one of `release:major`, `release:minor` and `release:patch`, or CI fails. Dependabot's are always a patch. The workflow tags the commit, builds and smoke-tests both packages, creates the GitHub Release with the `.deb` files, and tells [debian-repo](https://github.com/honkeandpastrami/debian-repo) to republish. A failed run pushes nothing and can be re-run.
+Every merge to `main` is a release (`release.yml`). The merged pull requests' labels pick the bump: each needs exactly one of `release:major`, `release:minor` and `release:patch`, or CI fails. Dependabot's are always a patch. The workflow tags the commit, builds and smoke-tests every package, creates the GitHub Release with the `.deb` files, and tells [debian-repo](https://github.com/honkeandpastrami/debian-repo) to republish. A failed run pushes nothing and can be re-run.
 
 ## Issues
 
