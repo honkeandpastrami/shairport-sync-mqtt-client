@@ -1,6 +1,6 @@
 # Install
 
-Runs on Debian 12 (bookworm) and 13 (trixie), on amd64, arm64 (Raspberry Pi 3 or later with a 64-bit OS) and armhf (Raspberry Pi 2 or later with a 32-bit OS).
+Runs on Debian 12 (bookworm) and 13 (trixie), on amd64 and arm64 (Raspberry Pi 3 or later with a 64-bit OS).
 
 Before you start, you need an MQTT broker and a Shairport Sync that publishes the status and statistics topics; [deployment.md](deployment.md) covers both. Installing this first is fine: the service keeps retrying the broker.
 

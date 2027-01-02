@@ -1,6 +1,6 @@
 # Every merge to main is a release: it picks the next version from the merged
 # pull requests' labels (packaging/release-version), tags the merge commit
-# vX.Y.Z, builds the amd64, arm64 and armhf Debian packages (one job each,
+# vX.Y.Z, builds the amd64 and arm64 Debian packages (one job each,
 # in parallel), installs and runs each on Debian 12 and 13, creates a GitHub
 # Release with them attached, and has honkeandpastrami/debian-repo publish them. Nothing in the repo holds the
 # version: every build takes it from the tag (packaging/version).
@@ -48,7 +48,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        arch: [amd64, arm64, armhf]
+        arch: [amd64, arm64]
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -64,14 +64,14 @@ jobs:
         with:
           tool: cargo-zigbuild,cargo-deb
       - name: Add the Rust targets
-        run: rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl armv7-unknown-linux-musleabihf
+        run: rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: release-${{ matrix.arch }}
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         if: matrix.arch != 'amd64'
         with:
-          platforms: arm,arm64
+          platforms: arm64
       - name: Build and smoke-test the Debian package
         run: |
           deb=$(packaging/build-deb ${{ matrix.arch }})
